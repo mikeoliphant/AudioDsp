@@ -20,19 +20,25 @@
 namespace SigDsp::Internal
 {
 
-// The number of values DotProduct() takes at a time: counts must be a multiple of it
+// The number of values DotProduct() takes at a time: fastest with counts a multiple of it (the rest go one by one)
 constexpr size_t DOT_PRODUCT_BLOCK = 16;
 
 // Sum of a[i] * b[i]. Any alignment.
 inline float DotProduct(const float* a, const float* b, size_t count)
 {
+	size_t blocks = count - (count % DOT_PRODUCT_BLOCK);
+	float tail = 0;
+
+	for (size_t i = blocks; i < count; i++)
+		tail += a[i] * b[i];
+
 #if defined(SIGDSP_SIMD_SSE2)
 	__m128 sum0 = _mm_setzero_ps();
 	__m128 sum1 = _mm_setzero_ps();
 	__m128 sum2 = _mm_setzero_ps();
 	__m128 sum3 = _mm_setzero_ps();
 
-	for (size_t i = 0; i < count; i += 16)
+	for (size_t i = 0; i < blocks; i += 16)
 	{
 		sum0 = _mm_add_ps(sum0, _mm_mul_ps(_mm_loadu_ps(a + i), _mm_loadu_ps(b + i)));
 		sum1 = _mm_add_ps(sum1, _mm_mul_ps(_mm_loadu_ps(a + i + 4), _mm_loadu_ps(b + i + 4)));
@@ -44,14 +50,14 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 
 	_mm_storeu_ps(lanes, _mm_add_ps(_mm_add_ps(sum0, sum1), _mm_add_ps(sum2, sum3)));
 
-	return (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+	return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) + tail;
 #elif defined(SIGDSP_SIMD_NEON)
 	float32x4_t sum0 = vdupq_n_f32(0);
 	float32x4_t sum1 = vdupq_n_f32(0);
 	float32x4_t sum2 = vdupq_n_f32(0);
 	float32x4_t sum3 = vdupq_n_f32(0);
 
-	for (size_t i = 0; i < count; i += 16)
+	for (size_t i = 0; i < blocks; i += 16)
 	{
 		sum0 = vmlaq_f32(sum0, vld1q_f32(a + i), vld1q_f32(b + i));
 		sum1 = vmlaq_f32(sum1, vld1q_f32(a + i + 4), vld1q_f32(b + i + 4));
@@ -63,29 +69,35 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 
 	vst1q_f32(lanes, vaddq_f32(vaddq_f32(sum0, sum1), vaddq_f32(sum2, sum3)));
 
-	return (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+	return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) + tail;
 #else
 	float sums[8] = {};
 
-	for (size_t i = 0; i < count; i += 8)
+	for (size_t i = 0; i < blocks; i += 8)
 	{
 		for (size_t k = 0; k < 8; k++)
 			sums[k] += a[i + k] * b[i + k];
 	}
 
-	return ((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]));
+	return (((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]))) + tail;
 #endif
 }
 
 inline double DotProduct(const double* a, const double* b, size_t count)
 {
+	size_t blocks = count - (count % DOT_PRODUCT_BLOCK);
+	double tail = 0;
+
+	for (size_t i = blocks; i < count; i++)
+		tail += a[i] * b[i];
+
 #if defined(SIGDSP_SIMD_SSE2)
 	__m128d sum0 = _mm_setzero_pd();
 	__m128d sum1 = _mm_setzero_pd();
 	__m128d sum2 = _mm_setzero_pd();
 	__m128d sum3 = _mm_setzero_pd();
 
-	for (size_t i = 0; i < count; i += 8)
+	for (size_t i = 0; i < blocks; i += 8)
 	{
 		sum0 = _mm_add_pd(sum0, _mm_mul_pd(_mm_loadu_pd(a + i), _mm_loadu_pd(b + i)));
 		sum1 = _mm_add_pd(sum1, _mm_mul_pd(_mm_loadu_pd(a + i + 2), _mm_loadu_pd(b + i + 2)));
@@ -97,14 +109,14 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 
 	_mm_storeu_pd(lanes, _mm_add_pd(_mm_add_pd(sum0, sum1), _mm_add_pd(sum2, sum3)));
 
-	return lanes[0] + lanes[1];
+	return (lanes[0] + lanes[1]) + tail;
 #elif defined(SIGDSP_SIMD_NEON_DOUBLE)
 	float64x2_t sum0 = vdupq_n_f64(0);
 	float64x2_t sum1 = vdupq_n_f64(0);
 	float64x2_t sum2 = vdupq_n_f64(0);
 	float64x2_t sum3 = vdupq_n_f64(0);
 
-	for (size_t i = 0; i < count; i += 8)
+	for (size_t i = 0; i < blocks; i += 8)
 	{
 		sum0 = vaddq_f64(sum0, vmulq_f64(vld1q_f64(a + i), vld1q_f64(b + i)));
 		sum1 = vaddq_f64(sum1, vmulq_f64(vld1q_f64(a + i + 2), vld1q_f64(b + i + 2)));
@@ -112,17 +124,17 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 		sum3 = vaddq_f64(sum3, vmulq_f64(vld1q_f64(a + i + 6), vld1q_f64(b + i + 6)));
 	}
 
-	return vaddvq_f64(vaddq_f64(vaddq_f64(sum0, sum1), vaddq_f64(sum2, sum3)));
+	return vaddvq_f64(vaddq_f64(vaddq_f64(sum0, sum1), vaddq_f64(sum2, sum3))) + tail;
 #else
 	double sums[8] = {};
 
-	for (size_t i = 0; i < count; i += 8)
+	for (size_t i = 0; i < blocks; i += 8)
 	{
 		for (size_t k = 0; k < 8; k++)
 			sums[k] += a[i + k] * b[i + k];
 	}
 
-	return ((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]));
+	return (((sums[0] + sums[1]) + (sums[2] + sums[3])) + ((sums[4] + sums[5]) + (sums[6] + sums[7]))) + tail;
 #endif
 }
 

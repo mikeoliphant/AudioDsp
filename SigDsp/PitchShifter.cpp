@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "PitchShifter.h"
+#include "Internal/Simd.h"
 
 namespace SigDsp
 {
@@ -350,35 +351,8 @@ double PitchShifter<T>::NccAt(int64_t b) const
 	const T* y = control.WindowEndingAt(b, corrLen);
 	const T* x = ref.data();
 
-	// Eight independent accumulators: floating-point sums can't be reassociated by the compiler, so this is what lets
-	// the loop run as SIMD lanes (one AVX register of floats, two of doubles)
-	T xy[8] = {};
-	T yy[8] = {};
-	int i = 0;
-
-	for (; i + 8 <= corrLen; i += 8)
-	{
-		for (int k = 0; k < 8; k++)
-		{
-			xy[k] += x[i + k] * y[i + k];
-			yy[k] += y[i + k] * y[i + k];
-		}
-	}
-
-	for (; i < corrLen; i++)
-	{
-		xy[0] += x[i] * y[i];
-		yy[0] += y[i] * y[i];
-	}
-
-	double sxy = 0.0;
-	double syy = 0.0;
-
-	for (int k = 0; k < 8; k++)
-	{
-		sxy += xy[k];
-		syy += yy[k];
-	}
+	double sxy = Internal::DotProduct(x, y, (size_t)corrLen);
+	double syy = Internal::DotProduct(y, y, (size_t)corrLen);
 
 	return sxy / (sqrt(refXX * syy) + 1e-9);
 }
