@@ -10,6 +10,11 @@ A library of C++20 DSP classes, with a C# wrapper to come.
   pointers and a frame count. Use `ChannelView<const T>` for input; a host's `float**` builds either directly. A
   single channel is a `std::span<T>`.
 - Sizes and counts are `size_t`.
+- Processing may be in place: every `Process(input, output)` accepts input and output as the same buffer (for
+  multichannel, input channel *c* may be output channel *c*). Partially overlapping buffers are not supported. A class
+  whose algorithm needs separate buffers makes its own scratch copy, so callers never have to. Hosts such as Stompbox
+  process every plugin in place. Measured for `Convolver`: no cost (within 1% of separate buffers). For each new
+  class, check what in-place costs and keep the cost negligible.
 - Include headers with their folder: `#include "SigDsp/PitchShifter.h"`.
 
 ## Classes
@@ -28,6 +33,9 @@ A library of C++20 DSP classes, with a C# wrapper to come.
   Long responses' later stages run on the audio thread in small steps by default; for long reverbs, especially on
   machines with weak cores, hand them to a background thread with
   `SetScheduler(SigDsp::Worker::GetShared())`. Output is the same either way, bit for bit.
+- **`SigDsp::Resample<T>()`** (`SigDsp/Resampler.h`): sample-rate conversion of a whole signal (a file being loaded),
+  by polyphase windowed sinc: linear phase, exact rational ratios, 110 dB stopband by default. A streaming resampler
+  for real-time use is to come.
 - **`SigDsp::Worker`**, **`SigDsp::JobScheduler`** (`SigDsp/Worker.h`, `SigDsp/Job.h`): background work for real-time
   objects. A `Worker` is a thread; implement `JobScheduler` to run jobs your own way. A job the scheduler hasn't run in
   time is run by the audio thread, so a slow scheduler costs CPU, not audio.
