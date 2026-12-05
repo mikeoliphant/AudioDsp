@@ -19,14 +19,9 @@ A library of C++20 DSP classes, with a C# wrapper to come.
 
 ## Classes
 
-- **`SigDsp::PitchShifter<T>`** (`SigDsp/PitchShifter.h`): polyphonic pitch shifter, a correlation-spliced delay line
-  with pick-attack re-sync. Mono or stereo, no allocation in `Process()`. Derived from TONE3000's PitchShift
-  (MIT, see THIRD-PARTY-NOTICES.txt).
 - **`SigDsp::RealFFT<T>`** (`SigDsp/RealFFT.h`): real FFT, `GetSize()` samples to `GetSize() / 2 + 1` complex bins and
   back (inverse unscaled; `GetInverseScale()`). Caller-owned buffers aligned to `SIMD_ALIGNMENT` (use `AlignedVector<T>`,
   `SigDsp/AlignedVector.h`). Backed by pffft (deps/pffft), SIMD for float and double.
-- **`SigDsp::PitchDetector<T>`** (`SigDsp/PitchDetector.h`): monophonic pitch detection by FFT autocorrelation
-  (from Bazz), with parabolic interpolation of the period.
 - **`SigDsp::Convolver<T>`** (`SigDsp/Convolution.h`): zero-latency convolution with an impulse response of any
   length (non-uniform partitioned), any host block size, in place allowed. `SetImpulse()` then `Process()`. The
   partition spectra are a `ConvolutionKernel<T>`, which channels can share and a loader thread can build.
@@ -39,6 +34,10 @@ A library of C++20 DSP classes, with a C# wrapper to come.
 - **`SigDsp::Worker`**, **`SigDsp::JobScheduler`** (`SigDsp/Worker.h`, `SigDsp/Job.h`): background work for real-time
   objects. A `Worker` is a thread; implement `JobScheduler` to run jobs your own way. A job the scheduler hasn't run in
   time is run by the audio thread, so a slow scheduler costs CPU, not audio.
+- **`SigDsp::PitchDetector<T>`** (`SigDsp/PitchDetector.h`): monophonic pitch detection by FFT autocorrelation
+  (from Bazz), with parabolic interpolation of the period.
+- **`SigDsp::PitchShifter<T>`** (`SigDsp/PitchShifter.h`): polyphonic pitch shifter, a correlation-spliced delay line
+  with pick-attack re-sync. Mono or stereo, no allocation in `Process()`.
 
 ## Building
 
