@@ -28,9 +28,12 @@ A library of C++20 DSP classes, including FFT, covolution, impulse response, res
   Long responses' later stages run on the audio thread in small steps by default; for long reverbs, especially on
   machines with weak cores, hand them to a background thread with
   `SetScheduler(SigDsp::Worker::GetShared())`. Output is the same either way, bit for bit.
-- **`SigDsp::Resample<T>()`** (`SigDsp/Resampler.h`): sample-rate conversion of a whole signal (a file being loaded),
-  by polyphase windowed sinc: linear phase, exact rational ratios, 110 dB stopband by default. A streaming resampler
-  for real-time use is to come.
+- **`SigDsp::Resample<T>()`, `SigDsp::Resampler<T>`, `SigDsp::RateAdapter<T>`** (`SigDsp/Resampler.h`): sample-rate
+  conversion by polyphase windowed sinc, exact rational ratios. `Resample()` converts a whole signal (a file being
+  loaded; linear phase, delay compensated). `Resampler` streams in real time (no allocation in `Process()`, a varying
+  output count). `RateAdapter` runs a processor at another rate block for block, with a fixed latency (a model trained
+  at 48 kHz in a 44.1 kHz host). Real-time use defaults to minimum phase: a 44.1 <-> 48 kHz round trip adds about
+  0.2 ms (3 ms with linear phase).
 - **`SigDsp::Worker`**, **`SigDsp::JobScheduler`** (`SigDsp/Worker.h`, `SigDsp/Job.h`): background work for real-time
   objects. A `Worker` is a thread; implement `JobScheduler` to run jobs your own way. A job the scheduler hasn't run in
   time is run by the audio thread, so a slow scheduler costs CPU, not audio.
