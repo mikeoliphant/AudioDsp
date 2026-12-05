@@ -1,6 +1,6 @@
 # SigDsp
 
-A library of C++20 DSP classes, with a C# wrapper to come.
+A library of C++20 DSP classes, including FFT, covolution, impulse response, resampling, and pitch detection/shifting.
 
 ## Conventions
 
