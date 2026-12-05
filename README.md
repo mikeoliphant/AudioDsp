@@ -10,12 +10,18 @@ A library of C++20 DSP classes, with a C# wrapper to come.
   pointers and a frame count. Use `ChannelView<const T>` for input; a host's `float**` builds either directly. A
   single channel is a `std::span<T>`.
 - Sizes and counts are `size_t`.
+- Include headers with their folder: `#include "SigDsp/PitchShifter.h"`.
 
 ## Classes
 
 - **`SigDsp::PitchShifter<T>`** (`SigDsp/PitchShifter.h`): polyphonic pitch shifter, a correlation-spliced delay line
   with pick-attack re-sync. Mono or stereo, no allocation in `Process()`. Derived from TONE3000's PitchShift
   (MIT, see THIRD-PARTY-NOTICES.txt).
+- **`SigDsp::RealFFT<T>`** (`SigDsp/RealFFT.h`): real FFT, `GetSize()` samples to `GetSize() / 2 + 1` complex bins and
+  back (inverse unscaled; `GetInverseScale()`). Caller-owned buffers aligned to `SIMD_ALIGNMENT` (use `AlignedVector<T>`,
+  `SigDsp/AlignedVector.h`). Backed by pffft (deps/pffft), SIMD for float and double.
+- **`SigDsp::PitchDetector<T>`** (`SigDsp/PitchDetector.h`): monophonic pitch detection by FFT autocorrelation
+  (from Bazz), with parabolic interpolation of the period.
 
 ## Building
 
@@ -32,6 +38,8 @@ To use it from another CMake project, add this repository (for example as a subm
 add_subdirectory(Dependencies/SigDsp SigDsp)
 target_link_libraries(MyTarget PRIVATE SigDsp)
 ```
+
+Third-party code is copied into `deps/` (each folder's README says from where) and built into the library.
 
 The C# wrapper is in `CSharp/`.
 
