@@ -152,7 +152,14 @@ PitchShifter<T>::~PitchShifter()
 template <Sample T>
 void PitchShifter<T>::Init(double newSampleRate)
 {
+	InitEngine(newSampleRate, (double)GetWindowMs(Window::Ms60), SEARCH_LEAD_MS);
+}
+
+template <Sample T>
+void PitchShifter<T>::InitEngine(double newSampleRate, double maxWindowMs, double newSearchLeadMs)
+{
 	sampleRate = newSampleRate;
+	searchLeadMs = newSearchLeadMs;
 
 	fadeLen = std::max(8, (int)(sampleRate * FADE_MS * 0.001));
 	fadeMaxLen = std::max(fadeLen, (int)(sampleRate * FADE_MAX_MS * 0.001));
@@ -160,7 +167,7 @@ void PitchShifter<T>::Init(double newSampleRate)
 	onsetFadeLen = std::max(8, (int)(sampleRate * ONSET_FADE_MS * 0.001));
 	onsetSpan = (int)(sampleRate * ONSET_SPAN_MS * 0.001);
 	refractory = (int)(sampleRate * REFRACTORY_MS * 0.001);
-	searchLead = std::max(1, (int)(sampleRate * SEARCH_LEAD_MS * 0.001));
+	searchLead = std::max(1, (int)(sampleRate * searchLeadMs * 0.001));
 	cellLen = std::max(1, (int)(sampleRate * 0.001));
 	coarseStep = std::max(1, (int)lround(sampleRate / COARSE_STEP_RATE));
 	hpA = exp(-2.0 * PI * DETECTOR_HPF_HZ / sampleRate);
@@ -169,7 +176,7 @@ void PitchShifter<T>::Init(double newSampleRate)
 	// Rings hold the largest window plus the correlation reach behind the farthest candidate and the overshoot of a
 	// late search and of a downshift tap running deeper through the longest fade
 	int maxCorr = (int)(sampleRate * MAX_CORR_MS * 0.001);
-	int reach = (int)GetWindowSamples(Window::Ms60, sampleRate) + maxCorr + fadeMaxLen + 2 * searchLead + 64;
+	int reach = (int)(sampleRate * maxWindowMs * 0.001) + maxCorr + fadeMaxLen + 2 * searchLead + 64;
 
 	for (auto& ring : rings)
 		ring.Init(reach);
@@ -209,7 +216,7 @@ void PitchShifter<T>::SetSemitones(float newSemitones)
 	// during the lead. A small same-direction change (a knob sweep, a block at a time) moves the landing by a few
 	// samples, inside the margins the landing range keeps, so the plan stands; a sweep never arrives at the buffer
 	// end without one. A direction flip or a big jump would land the tap off the buffer, so those start over.
-	auto direction = [](double r) { return (r > 1.0) ? 1 : ((r < 1.0) ? -1 : 0); };
+	auto direction = [this](double r) { return (r > speed) ? 1 : ((r < speed) ? -1 : 0); };
 
 	if ((direction(newRatio) != direction(ratio)) || (fabs(newRatio - ratio) > SEARCH_KEEP_RATIO))
 		search = Search();
@@ -260,7 +267,7 @@ template <Sample T>
 void PitchShifter<T>::ApplyWindow()
 {
 	dMin = (int)GetMinDelaySamples(sampleRate);
-	dMax = (int)GetWindowSamples(window, sampleRate);
+	dMax = (windowMs > 0) ? (int)(sampleRate * windowMs * 0.001) : (int)GetWindowSamples(window, sampleRate);
 	corrLen = std::min(dMax, (int)(sampleRate * MAX_CORR_MS * 0.001));
 
 	UpdateFadeRange();
@@ -275,12 +282,12 @@ void PitchShifter<T>::ApplyWindow()
 template <Sample T>
 void PitchShifter<T>::UpdateFadeRange()
 {
-	double drift = fabs(1.0 - ratio);
+	double drift = fabs(speed - ratio);
 	double hi = fadeMaxLen;
 	double lead = searchLead;
 	int floorLen = fadeMinLen;
 
-	if (ratio > 1.0)
+	if (ratio > speed)
 	{
 		hi = std::max<double>(fadeMinLen, std::min(hi, (double)(dMax - dMin) / (6.0 * drift)));
 
@@ -305,9 +312,9 @@ void PitchShifter<T>::UpdateFadeRange()
 // Delay floor the tap may approach at the current ratio: an upshift tap gains on the write head during a fade, so
 // the floor moves out to keep the interpolator behind the newest sample
 template <Sample T>
-int PitchShifter<T>::LowGuard() const
+int PitchShifter<T>::LowGuard(double headSpeed) const
 {
-	return std::max(dMin, (int)(std::max(0.0, ratio - 1.0) * fadeHi) + 4);
+	return std::max(dMin, (int)(std::max(0.0, ratio - headSpeed) * fadeHi) + 4);
 }
 
 // Fade length for a drift splice whose best lag matched with ncc, within room, the samples the destination tap can
@@ -342,6 +349,8 @@ void PitchShifter<T>::ResetState()
 	minAcc = 1e9;
 	maxAcc = 0.0;
 	lastOnset = -(1 << 30);
+	pendingOnset = -1;
+	pendingChecked = false;
 }
 
 // Normalised cross-correlation of the reference with the corrLen control samples ending at b
@@ -520,55 +529,176 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 		output[ch] = outputView.GetChannel(ch).data();
 	}
 
+	Run<false>(input, 0, output, numChannels, count);
+}
+
+template <Sample T>
+bool PitchShifter<T>::WriteSourceFrame(const T* const* input, size_t sourceFrames, size_t numChannels, bool detect)
+{
+	int64_t now = written++;
+	int64_t frame = now - origin;
+	bool inside = (frame >= 0) && (frame < (int64_t)sourceFrames);
+	T controlValue = T(0);
+
+	for (size_t ch = 0; ch < numChannels; ch++)
+	{
+		T x = inside ? input[ch][frame] : T(0);
+
+		rings[ch].Write(now, x);
+		controlValue += x;
+	}
+
+	controlValue *= T(1) / (T)numChannels;
+	control.Write(now, controlValue);
+
+	return detect && DetectOnset(controlValue);
+}
+
+template <Sample T>
+template <bool Source>
+size_t PitchShifter<T>::Run(const T* const* input, size_t sourceFrames, T* const* output, size_t numChannels, size_t count)
+{
 	T channelScale = T(1) / (T)numChannels;
+
+	// The head's speed: a constant in the live shifter, so its loop is the one it always was
+	const double headSpeed = Source ? speed : 1.0;
 
 	// How far the tap's delay moves over a search lead / a fade. The lead is padded by a few samples so a planned
 	// search always completes before the tap reaches the trigger.
-	double drift = fabs(1.0 - ratio);
+	double drift = fabs(headSpeed - ratio);
 	double leadDrift = drift * (searchLeadNow + 4);
 	int leadDriftI = (int)ceil(leadDrift);
 
 	// An upshift fade always runs fadeHi (fadeLo meets it there); a downshift one is planned for the shortest and gets
 	// whatever room the landing has
-	int fadeDrift = (int)ceil(drift * ((ratio > 1.0) ? fadeHi : fadeMinLen));
+	int fadeDrift = (int)ceil(drift * ((ratio > headSpeed) ? fadeHi : fadeMinLen));
+
+	// Source mode: the frames whose tap was inside the recording
+	double sourceEnd = (double)(origin + (int64_t)sourceFrames);
+	size_t produced = 0;
 
 	for (size_t i = 0; i < count; i++)
 	{
-		int64_t now = written++;
+		int64_t now;
+		double delay;
+		bool onset = false;
 		T dry[MAX_CHANNELS];
-		T controlValue = T(0);
 
-		for (size_t ch = 0; ch < numChannels; ch++)
+		if constexpr (Source)
 		{
-			T x = input[ch][i];
+			// The head moves on by the speed; the frames it passes are written (none, one or several)
+			head += headSpeed;
 
-			dry[ch] = x;
-			rings[ch].Write(now, x);
-			controlValue += x;
+			while (written <= (int64_t)floor(head))
+				onset |= WriteSourceFrame(input, sourceFrames, numChannels);
+
+			now = written - 1;
+			delay = head - rA;
+		}
+		else
+		{
+			now = written++;
+
+			T controlValue = T(0);
+
+			for (size_t ch = 0; ch < numChannels; ch++)
+			{
+				T x = input[ch][i];
+
+				dry[ch] = x;
+				rings[ch].Write(now, x);
+				controlValue += x;
+			}
+
+			controlValue *= channelScale;
+			control.Write(now, controlValue);
+
+			delay = (double)now - rA;
+			onset = DetectOnset(controlValue);
 		}
 
-		controlValue *= channelScale;
-		control.Write(now, controlValue);
+		int guard = LowGuard(headSpeed);
 
-		double delay = (double)now - rA;
-		int guard = LowGuard();
-		bool onset = DetectOnset(controlValue);
+		// Where a splice may land (delay at splice time). Downshift (the tap slower than the head): anywhere from the
+		// floor up to where the shortest fade and the next search's lead still fit before dMax. Upshift: the mirror
+		// image above the guard. The onset re-sync targets the front of that range.
+		int landLo = (ratio > headSpeed) ? std::min(guard + fadeDrift + leadDriftI + 2, dMax) : dMin;
+		int landHi = (ratio < headSpeed) ? std::max(dMin, dMax - fadeDrift - leadDriftI - 2) : dMax;
 
-		// Where a splice may land (delay at splice time). Downshift: anywhere from the floor up to where the shortest
-		// fade and the next search's lead still fit before dMax. Upshift: the mirror image above the guard. The onset
-		// re-sync targets the front of that range.
-		int landLo = (ratio > 1.0) ? std::min(guard + fadeDrift + leadDriftI + 2, dMax) : dMin;
-		int landHi = (ratio < 1.0) ? std::max(dMin, dMax - fadeDrift - leadDriftI - 2) : dMax;
+		if constexpr (Source)
+		{
+			// An attack waits for the tap; one a tap has reached is done with. It is registered at its first frame,
+			// and becomes the detector's reference at once (a re-trigger needs a fresh dip), or the detector keeps
+			// firing through the attack and its frame slides later.
+			if (onset && ((now - lastOnset) > refractory))
+			{
+				pendingOnset = now;
+				pendingChecked = false;
+				lastOnset = now;
+
+				minHist.fill((float)eHf);
+				maxHist.fill((float)eHf);
+				minAcc = maxAcc = eHf;
+			}
+
+			double front = fading ? std::max(rA, rB) : rA;
+
+			if ((pendingOnset >= 0) && (front >= (double)pendingOnset))
+				pendingOnset = -1;
+
+			// A fade running when the attack comes is hurried to end before either tap reaches it (less a few
+			// samples), so the re-sync after it still lands the attack
+			if (fading && (pendingOnset >= 0) && !pendingChecked)
+			{
+				double lead = ((double)pendingOnset - front) / ratio - 8.0;
+				double left = (1.0 - fade) / fadeInc;
+
+				if (lead < left)
+					fadeInc = (lead > 1.0) ? ((1.0 - fade) / lead) : (1.0 - fade);
+			}
+		}
 
 		if (!fading)
 		{
-			if (onset && ((now - lastOnset) > refractory) && (delay > (landLo + onsetSpan)))
+			bool resync = false;
+			int resyncLo = landLo;
+
+			if constexpr (Source)
+			{
+				// The whole source is there, so the tap can splice either way: every attack is brought to land at the
+				// front of the landing range. The attack is e behind the head; the tap reaches it at delay
+				// e + speed * (delay - e) / ratio as things are, and at landLo from a landing at L.
+				if ((pendingOnset >= 0) && !pendingChecked)
+				{
+					double e = head - (double)pendingOnset;
+					double arrival = e + headSpeed * (delay - e) / ratio;
+
+					if (fabs(arrival - (landLo + 0.5 * onsetSpan)) > (0.5 * onsetSpan))
+					{
+						double landing = e + (landLo - e) * ratio / headSpeed;
+
+						// The tap only reaches the attack from behind it. Above 1x the attack can already be nearer the
+						// head than landLo (it recedes faster than the delay grows): then it lands just behind the
+						// attack, which comes as soon as it can.
+						landing = std::max(landing, e + 8.0);
+
+						resyncLo = std::clamp((int)lround(landing), guard, dMax);
+						resync = true;
+					}
+
+					pendingChecked = true;
+				}
+			}
+			else
+				resync = onset && ((now - lastOnset) > refractory) && (delay > (landLo + onsetSpan));
+
+			if (resync)
 			{
 				// Onset re-sync: a pick attack brings the tap to the front of the buffer, so attacks arrive with the
 				// floor delay wherever the tap was. A small search, run at once.
 				lastOnset = now;
 
-				BeginSearch(landLo, std::min(landLo + onsetSpan, dMax), 0);
+				BeginSearch(resyncLo, std::min(resyncLo + onsetSpan, dMax), 0);
 				StepSearch(search.perSample);
 				StartFade(search.resultJump, onsetFadeLen);
 
@@ -577,7 +707,7 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 				maxHist.fill((float)eHf);
 				minAcc = maxAcc = eHf;
 			}
-			else if (ratio < 1.0)
+			else if (ratio < headSpeed)
 			{
 				// Drift splice, downshift: the tap falls back toward dMax. The search is planned a lead early; a
 				// candidate that will have delay dL when the splice comes has delay dL - leadDrift now, so the
@@ -590,7 +720,15 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 					BeginSearch(lo, std::max(lo, landHi - leadDriftI), searchLeadNow);
 				}
 
-				if (search.ready && (delay >= dMax))
+				// Source mode: a splice that would jump over an attack the tap hasn't played yet waits until it has,
+				// or the stretch it skips (past 1x) takes the attack with it. The tap overshoots dMax meanwhile, by
+				// the drift over the attack's distance; the rings have the room.
+				bool holdForAttack = false;
+
+				if constexpr (Source)
+					holdForAttack = (pendingOnset >= 0) && ((rA + (double)search.resultJump) > ((double)pendingOnset - 16.0));
+
+				if (search.ready && (delay >= dMax) && !holdForAttack)
 				{
 					// The destination keeps drifting deeper while it fades in, so it may fade for as long as it
 					// takes to reach the end itself (less the lead the next search needs)
@@ -600,7 +738,7 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 					StartFade(search.resultJump, FadeFor(search.bestNcc, room));
 				}
 			}
-			else if (ratio > 1.0)
+			else if (ratio > headSpeed)
 			{
 				// Upshift: the tap gains on the write head toward the guard; the candidates sit deeper than where
 				// they will land. The guard already leaves room for the longest fade.
@@ -635,26 +773,45 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 			fade += fadeInc;
 		}
 
-		if ((primeLeft > 0) && (--primeLeft == 0))
-			wetMix.SetTarget(1.0f);
-
-		// The wet fades in against the untouched input. Mix is the dry/wet blend inside that: the dry it crossfades
-		// against is the input held by the floor, because attacks re-sync the tap to the floor. Without it the dry
-		// would lead the shift by the tap's drift and comb against it.
-		T fadeIn = (T)wetMix.GetNext();
-		T mixNow = (T)mixSmoother.GetNext();
-
-		for (size_t ch = 0; ch < numChannels; ch++)
+		if constexpr (Source)
 		{
-			T wet = rings[ch].Read(rA);
+			// No dry to blend against: the output is the tap
+			if (rA < sourceEnd)
+				produced = i + 1;
 
-			if (fading)
-				wet = wet * gainA + gainB * rings[ch].Read(rB);
+			for (size_t ch = 0; ch < numChannels; ch++)
+			{
+				T wet = rings[ch].Read(rA);
 
-			T dryRef = rings[ch].At(now - dMin);
-			T mixOut = dryRef + mixNow * (wet - dryRef);
+				if (fading)
+					wet = wet * gainA + gainB * rings[ch].Read(rB);
 
-			output[ch][i] = (T(1) - fadeIn) * dry[ch] + fadeIn * mixOut;
+				output[ch][i] = wet;
+			}
+		}
+		else
+		{
+			if ((primeLeft > 0) && (--primeLeft == 0))
+				wetMix.SetTarget(1.0f);
+
+			// The wet fades in against the untouched input. Mix is the dry/wet blend inside that: the dry it
+			// crossfades against is the input held by the floor, because attacks re-sync the tap to the floor.
+			// Without it the dry would lead the shift by the tap's drift and comb against it.
+			T fadeIn = (T)wetMix.GetNext();
+			T mixNow = (T)mixSmoother.GetNext();
+
+			for (size_t ch = 0; ch < numChannels; ch++)
+			{
+				T wet = rings[ch].Read(rA);
+
+				if (fading)
+					wet = wet * gainA + gainB * rings[ch].Read(rB);
+
+				T dryRef = rings[ch].At(now - dMin);
+				T mixOut = dryRef + mixNow * (wet - dryRef);
+
+				output[ch][i] = (T(1) - fadeIn) * dry[ch] + fadeIn * mixOut;
+			}
 		}
 
 		if (fading && (fade >= 1.0))
@@ -666,9 +823,15 @@ void PitchShifter<T>::Process(ChannelView<const T> inputView, ChannelView<T> out
 		rA += ratio;
 		rB += ratio;
 	}
+
+	return Source ? produced : count;
 }
 
 template class PitchShifter<float>;
 template class PitchShifter<double>;
+
+// The source loop, for TimeStretcher (an explicit class instantiation leaves member templates out)
+template size_t PitchShifter<float>::Run<true>(const float* const*, size_t, float* const*, size_t, size_t);
+template size_t PitchShifter<double>::Run<true>(const double* const*, size_t, double* const*, size_t, size_t);
 
 }

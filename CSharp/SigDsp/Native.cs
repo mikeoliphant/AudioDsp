@@ -253,6 +253,118 @@ namespace SigDsp
         [LibraryImport(Library)]
         internal static partial void sigdsp_envelopefollower_process_envelope_d(NativeHandle follower, double* input,
             double* envelope, nuint count);
+
+        // TimeStretcher
+
+        [LibraryImport(Library)]
+        internal static partial nint sigdsp_timestretcher_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_destroy_f(nint stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_timestretcher_init_f(NativeHandle stretcher, double sampleRate);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_speed_f(NativeHandle stretcher, double speed);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_timestretcher_get_speed_f(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_semitones_f(NativeHandle stretcher, float semitones);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_window_ms_f(NativeHandle stretcher, double windowMs);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_position_f(NativeHandle stretcher, double frame);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_timestretcher_get_position_f(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial nuint sigdsp_timestretcher_process_f(NativeHandle stretcher, float** source, nuint sourceFrames,
+            float** output, nuint numChannels, nuint numFrames);
+
+        [LibraryImport(Library)]
+        internal static partial nint sigdsp_timestretcher_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_destroy_d(nint stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_timestretcher_init_d(NativeHandle stretcher, double sampleRate);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_speed_d(NativeHandle stretcher, double speed);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_timestretcher_get_speed_d(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_semitones_d(NativeHandle stretcher, float semitones);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_window_ms_d(NativeHandle stretcher, double windowMs);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_timestretcher_set_position_d(NativeHandle stretcher, double frame);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_timestretcher_get_position_d(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial nuint sigdsp_timestretcher_process_d(NativeHandle stretcher, double** source, nuint sourceFrames,
+            double** output, nuint numChannels, nuint numFrames);
+
+        // Resampler
+
+        [LibraryImport(Library)]
+        internal static partial nint sigdsp_resampler_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_resampler_destroy_f(nint resampler);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_resampler_init_f(NativeHandle resampler, double inputRate, double outputRate,
+            nuint maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_resampler_reset_f(NativeHandle resampler);
+
+        [LibraryImport(Library)]
+        internal static partial nuint sigdsp_resampler_get_max_output_samples_f(NativeHandle resampler, nuint inputCount);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_resampler_get_latency_samples_f(NativeHandle resampler);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_resampler_process_f(NativeHandle resampler, float* input, nuint inputCount,
+            float* output, nuint outputCapacity, nuint* produced);
+
+        [LibraryImport(Library)]
+        internal static partial nint sigdsp_resampler_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_resampler_destroy_d(nint resampler);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_resampler_init_d(NativeHandle resampler, double inputRate, double outputRate,
+            nuint maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
+
+        [LibraryImport(Library)]
+        internal static partial void sigdsp_resampler_reset_d(NativeHandle resampler);
+
+        [LibraryImport(Library)]
+        internal static partial nuint sigdsp_resampler_get_max_output_samples_d(NativeHandle resampler, nuint inputCount);
+
+        [LibraryImport(Library)]
+        internal static partial double sigdsp_resampler_get_latency_samples_d(NativeHandle resampler);
+
+        [LibraryImport(Library)]
+        internal static partial Result sigdsp_resampler_process_d(NativeHandle resampler, double* input, nuint inputCount,
+            double* output, nuint outputCapacity, nuint* produced);
     }
 
     // A native object, destroyed when disposed (or finalized, if it never was)

@@ -9,6 +9,8 @@
 #include "SigDsp/MagnitudeSpectrum.h"
 #include "SigDsp/PitchDetector.h"
 #include "SigDsp/PitchShifter.h"
+#include "SigDsp/Resampler.h"
+#include "SigDsp/TimeStretcher.h"
 #include "SigDsp/Internal/Simd.h"
 
 // The handles: each holds the class it stands for
@@ -51,6 +53,29 @@ struct SigDspEnvelopeFollowerF
 struct SigDspEnvelopeFollowerD
 {
 	SigDsp::EnvelopeFollower<double> Follower;
+};
+
+struct SigDspTimeStretcherF
+{
+	SigDsp::TimeStretcher<float> Stretcher;
+};
+
+struct SigDspTimeStretcherD
+{
+	SigDsp::TimeStretcher<double> Stretcher;
+};
+
+// The resampler has no filter until it's initialised: the calls before that do nothing
+struct SigDspResamplerF
+{
+	SigDsp::Resampler<float> Resampler;
+	bool Initialized = false;
+};
+
+struct SigDspResamplerD
+{
+	SigDsp::Resampler<double> Resampler;
+	bool Initialized = false;
 };
 
 // The C peaks have the C++ peaks' layout, so arrays of them pass straight through
@@ -276,6 +301,91 @@ SigDspResult InitEnvelopeFollower(Handle* follower, double sampleRate, double at
 	return SIGDSP_OK;
 }
 
+template <typename Handle>
+SigDspResult InitTimeStretcher(Handle* stretcher, double sampleRate)
+{
+	if (stretcher == nullptr)
+		return Fail(SIGDSP_INVALID_ARGUMENT, "TimeStretcher: null handle");
+
+	if (!IsValidSampleRate(sampleRate))
+		return Fail(SIGDSP_INVALID_ARGUMENT, "TimeStretcher: the sample rate must be positive");
+
+	return Guard([&]()
+	{
+		stretcher->Stretcher.Init(sampleRate);
+
+		return SIGDSP_OK;
+	});
+}
+
+template <typename T, typename Handle>
+size_t ProcessTimeStretcher(Handle* stretcher, const T* const* source, size_t sourceFrames, T* const* output,
+	size_t numChannels, size_t numFrames)
+{
+	if ((stretcher == nullptr) || (output == nullptr) || (numChannels == 0) || (numFrames == 0))
+		return 0;
+
+	// No source: silence (the stretcher clears the output)
+	if (source == nullptr)
+		sourceFrames = 0;
+
+	const T* const* channels = (source != nullptr) ? source : output;
+
+	return stretcher->Stretcher.Process(SigDsp::ChannelView<const T>(channels, numChannels, sourceFrames),
+		SigDsp::ChannelView<T>(output, numChannels, numFrames));
+}
+
+template <typename Handle>
+SigDspResult InitResampler(Handle* resampler, double inputRate, double outputRate, size_t maxInputBlock,
+	double transitionBand, double attenuationDb, int minimumPhase)
+{
+	if (resampler == nullptr)
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: null handle");
+
+	if (!IsValidSampleRate(inputRate) || !IsValidSampleRate(outputRate))
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: the sample rates must be positive");
+
+	if (maxInputBlock == 0)
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: the input block must be at least 1 sample");
+
+	return Guard([&]()
+	{
+		SigDsp::ResamplerOptions options { transitionBand, attenuationDb, minimumPhase != 0 };
+
+		resampler->Resampler.Init(inputRate, outputRate, maxInputBlock, options);
+		resampler->Initialized = true;
+
+		return SIGDSP_OK;
+	});
+}
+
+template <typename T, typename Handle>
+SigDspResult ProcessResampler(Handle* resampler, const T* input, size_t inputCount, T* output, size_t outputCapacity,
+	size_t* produced)
+{
+	if (produced != nullptr)
+		*produced = 0;
+
+	if ((resampler == nullptr) || (produced == nullptr))
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: null handle or count");
+
+	if (!resampler->Initialized)
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: not initialised");
+
+	if (inputCount == 0)
+		return SIGDSP_OK;
+
+	if ((input == nullptr) || (output == nullptr))
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: null buffer");
+
+	if (outputCapacity < resampler->Resampler.GetMaxOutputSamples(inputCount))
+		return Fail(SIGDSP_INVALID_ARGUMENT, "Resampler: the output needs room for the max output samples");
+
+	*produced = resampler->Resampler.Process(std::span<const T>(input, inputCount), std::span<T>(output, outputCapacity));
+
+	return SIGDSP_OK;
+}
+
 }
 
 extern "C"
@@ -478,5 +588,108 @@ SIGDSP_MAGNITUDE_SPECTRUM(d, double, SigDspMagnitudeSpectrumD)
 
 SIGDSP_ENVELOPE_FOLLOWER(f, float, SigDspEnvelopeFollowerF)
 SIGDSP_ENVELOPE_FOLLOWER(d, double, SigDspEnvelopeFollowerD)
+
+#define SIGDSP_TIME_STRETCHER(SUFFIX, T, HANDLE) \
+	HANDLE* sigdsp_timestretcher_create_##SUFFIX(void) \
+	{ \
+		return Create<HANDLE>(); \
+	} \
+	\
+	void sigdsp_timestretcher_destroy_##SUFFIX(HANDLE* stretcher) \
+	{ \
+		delete stretcher; \
+	} \
+	\
+	SigDspResult sigdsp_timestretcher_init_##SUFFIX(HANDLE* stretcher, double sampleRate) \
+	{ \
+		return InitTimeStretcher(stretcher, sampleRate); \
+	} \
+	\
+	void sigdsp_timestretcher_set_speed_##SUFFIX(HANDLE* stretcher, double speed) \
+	{ \
+		if ((stretcher != nullptr) && std::isfinite(speed)) \
+			stretcher->Stretcher.SetSpeed(speed); \
+	} \
+	\
+	double sigdsp_timestretcher_get_speed_##SUFFIX(const HANDLE* stretcher) \
+	{ \
+		return (stretcher != nullptr) ? stretcher->Stretcher.GetSpeed() : 1.0; \
+	} \
+	\
+	void sigdsp_timestretcher_set_semitones_##SUFFIX(HANDLE* stretcher, float semitones) \
+	{ \
+		if ((stretcher != nullptr) && std::isfinite(semitones)) \
+			stretcher->Stretcher.SetSemitones(semitones); \
+	} \
+	\
+	void sigdsp_timestretcher_set_window_ms_##SUFFIX(HANDLE* stretcher, double windowMs) \
+	{ \
+		if ((stretcher != nullptr) && std::isfinite(windowMs)) \
+			stretcher->Stretcher.SetWindowMs(windowMs); \
+	} \
+	\
+	void sigdsp_timestretcher_set_position_##SUFFIX(HANDLE* stretcher, double frame) \
+	{ \
+		if ((stretcher != nullptr) && std::isfinite(frame)) \
+			stretcher->Stretcher.SetPosition(frame); \
+	} \
+	\
+	double sigdsp_timestretcher_get_position_##SUFFIX(const HANDLE* stretcher) \
+	{ \
+		return (stretcher != nullptr) ? stretcher->Stretcher.GetPosition() : 0.0; \
+	} \
+	\
+	size_t sigdsp_timestretcher_process_##SUFFIX(HANDLE* stretcher, const T* const* source, size_t sourceFrames, \
+		T* const* output, size_t numChannels, size_t numFrames) \
+	{ \
+		return ProcessTimeStretcher<T>(stretcher, source, sourceFrames, output, numChannels, numFrames); \
+	}
+
+SIGDSP_TIME_STRETCHER(f, float, SigDspTimeStretcherF)
+SIGDSP_TIME_STRETCHER(d, double, SigDspTimeStretcherD)
+
+#define SIGDSP_RESAMPLER(SUFFIX, T, HANDLE) \
+	HANDLE* sigdsp_resampler_create_##SUFFIX(void) \
+	{ \
+		return Create<HANDLE>(); \
+	} \
+	\
+	void sigdsp_resampler_destroy_##SUFFIX(HANDLE* resampler) \
+	{ \
+		delete resampler; \
+	} \
+	\
+	SigDspResult sigdsp_resampler_init_##SUFFIX(HANDLE* resampler, double inputRate, double outputRate, \
+		size_t maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase) \
+	{ \
+		return InitResampler(resampler, inputRate, outputRate, maxInputBlock, transitionBand, attenuationDb, \
+			minimumPhase); \
+	} \
+	\
+	void sigdsp_resampler_reset_##SUFFIX(HANDLE* resampler) \
+	{ \
+		if ((resampler != nullptr) && resampler->Initialized) \
+			resampler->Resampler.Reset(); \
+	} \
+	\
+	size_t sigdsp_resampler_get_max_output_samples_##SUFFIX(const HANDLE* resampler, size_t inputCount) \
+	{ \
+		return ((resampler != nullptr) && resampler->Initialized) ? \
+			resampler->Resampler.GetMaxOutputSamples(inputCount) : 0; \
+	} \
+	\
+	double sigdsp_resampler_get_latency_samples_##SUFFIX(const HANDLE* resampler) \
+	{ \
+		return ((resampler != nullptr) && resampler->Initialized) ? resampler->Resampler.GetLatencySamples() : 0.0; \
+	} \
+	\
+	SigDspResult sigdsp_resampler_process_##SUFFIX(HANDLE* resampler, const T* input, size_t inputCount, T* output, \
+		size_t outputCapacity, size_t* produced) \
+	{ \
+		return ProcessResampler<T>(resampler, input, inputCount, output, outputCapacity, produced); \
+	}
+
+SIGDSP_RESAMPLER(f, float, SigDspResamplerF)
+SIGDSP_RESAMPLER(d, double, SigDspResamplerD)
 
 }

@@ -46,6 +46,9 @@ A library of C++20 DSP classes, including FFT, convolution, impulse response, re
   and clarity, for callers that choose among them.
 - **`SigDsp::PitchShifter<T>`** (`SigDsp/PitchShifter.h`): polyphonic pitch shifter, a correlation-spliced delay line
   with pick-attack re-sync. Mono or stereo, no allocation in `Process()`.
+- **`SigDsp::TimeStretcher<T>`** (`SigDsp/TimeStretcher.h`): plays a recording held in memory (a song) at a speed, with a
+  pitch shift, together or apart, in real time: the pitch shifter's engine with its write head moving through the
+  source at the speed. Attacks are brought to land on time either way, and `GetPosition()` follows them.
 
 ## Building
 

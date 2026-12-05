@@ -193,6 +193,73 @@ SIGDSP_CAPI double sigdsp_envelopefollower_process_d(SigDspEnvelopeFollowerD* fo
 SIGDSP_CAPI void sigdsp_envelopefollower_process_envelope_d(SigDspEnvelopeFollowerD* follower, const double* input,
 	double* envelope, size_t count);
 
+// TimeStretcher (SigDsp/TimeStretcher.h): a recording played at a speed, with a pitch shift
+
+typedef struct SigDspTimeStretcherF SigDspTimeStretcherF;
+typedef struct SigDspTimeStretcherD SigDspTimeStretcherD;
+
+SIGDSP_CAPI SigDspTimeStretcherF* sigdsp_timestretcher_create_f(void);
+SIGDSP_CAPI void sigdsp_timestretcher_destroy_f(SigDspTimeStretcherF* stretcher);
+// Allocates; goes to the source's start
+SIGDSP_CAPI SigDspResult sigdsp_timestretcher_init_f(SigDspTimeStretcherF* stretcher, double sampleRate);
+// 0.25 to 4 (clamped)
+SIGDSP_CAPI void sigdsp_timestretcher_set_speed_f(SigDspTimeStretcherF* stretcher, double speed);
+SIGDSP_CAPI double sigdsp_timestretcher_get_speed_f(const SigDspTimeStretcherF* stretcher);
+SIGDSP_CAPI void sigdsp_timestretcher_set_semitones_f(SigDspTimeStretcherF* stretcher, float semitones);
+// 20 to 250 ms (clamped); 0: the automatic window, which follows the speed (the default)
+SIGDSP_CAPI void sigdsp_timestretcher_set_window_ms_f(SigDspTimeStretcherF* stretcher, double windowMs);
+// Goes to a source frame; the next process starts there
+SIGDSP_CAPI void sigdsp_timestretcher_set_position_f(SigDspTimeStretcherF* stretcher, double frame);
+// The source frame being heard, as attacks land
+SIGDSP_CAPI double sigdsp_timestretcher_get_position_f(const SigDspTimeStretcherF* stretcher);
+// Plays the source (the whole recording, sourceFrames long, numChannels channels; the same every call) onward into
+// numFrames frames of output; returns the frames played from inside the source (fewer at its end)
+SIGDSP_CAPI size_t sigdsp_timestretcher_process_f(SigDspTimeStretcherF* stretcher, const float* const* source,
+	size_t sourceFrames, float* const* output, size_t numChannels, size_t numFrames);
+
+SIGDSP_CAPI SigDspTimeStretcherD* sigdsp_timestretcher_create_d(void);
+SIGDSP_CAPI void sigdsp_timestretcher_destroy_d(SigDspTimeStretcherD* stretcher);
+SIGDSP_CAPI SigDspResult sigdsp_timestretcher_init_d(SigDspTimeStretcherD* stretcher, double sampleRate);
+SIGDSP_CAPI void sigdsp_timestretcher_set_speed_d(SigDspTimeStretcherD* stretcher, double speed);
+SIGDSP_CAPI double sigdsp_timestretcher_get_speed_d(const SigDspTimeStretcherD* stretcher);
+SIGDSP_CAPI void sigdsp_timestretcher_set_semitones_d(SigDspTimeStretcherD* stretcher, float semitones);
+SIGDSP_CAPI void sigdsp_timestretcher_set_window_ms_d(SigDspTimeStretcherD* stretcher, double windowMs);
+SIGDSP_CAPI void sigdsp_timestretcher_set_position_d(SigDspTimeStretcherD* stretcher, double frame);
+SIGDSP_CAPI double sigdsp_timestretcher_get_position_d(const SigDspTimeStretcherD* stretcher);
+SIGDSP_CAPI size_t sigdsp_timestretcher_process_d(SigDspTimeStretcherD* stretcher, const double* const* source,
+	size_t sourceFrames, double* const* output, size_t numChannels, size_t numFrames);
+
+// Resampler (SigDsp/Resampler.h): streaming sample-rate conversion of one channel
+
+typedef struct SigDspResamplerF SigDspResamplerF;
+typedef struct SigDspResamplerD SigDspResamplerD;
+
+SIGDSP_CAPI SigDspResamplerF* sigdsp_resampler_create_f(void);
+SIGDSP_CAPI void sigdsp_resampler_destroy_f(SigDspResamplerF* resampler);
+// Allocates. The options as ResamplerOptions: transitionBand 0.05 / attenuationDb 110 / linear phase (minimumPhase 0)
+// for files, 0.1 / 100 / minimum phase (1) for real time.
+SIGDSP_CAPI SigDspResult sigdsp_resampler_init_f(SigDspResamplerF* resampler, double inputRate, double outputRate,
+	size_t maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
+SIGDSP_CAPI void sigdsp_resampler_reset_f(SigDspResamplerF* resampler);
+// The most output samples a process call gives for inputCount input samples
+SIGDSP_CAPI size_t sigdsp_resampler_get_max_output_samples_f(const SigDspResamplerF* resampler, size_t inputCount);
+// The delay from input to output, in output samples
+SIGDSP_CAPI double sigdsp_resampler_get_latency_samples_f(const SigDspResamplerF* resampler);
+// Converts input, writing the output samples it completes to output (outputCapacity at least the max output samples
+// for inputCount) and their count to produced
+SIGDSP_CAPI SigDspResult sigdsp_resampler_process_f(SigDspResamplerF* resampler, const float* input, size_t inputCount,
+	float* output, size_t outputCapacity, size_t* produced);
+
+SIGDSP_CAPI SigDspResamplerD* sigdsp_resampler_create_d(void);
+SIGDSP_CAPI void sigdsp_resampler_destroy_d(SigDspResamplerD* resampler);
+SIGDSP_CAPI SigDspResult sigdsp_resampler_init_d(SigDspResamplerD* resampler, double inputRate, double outputRate,
+	size_t maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
+SIGDSP_CAPI void sigdsp_resampler_reset_d(SigDspResamplerD* resampler);
+SIGDSP_CAPI size_t sigdsp_resampler_get_max_output_samples_d(const SigDspResamplerD* resampler, size_t inputCount);
+SIGDSP_CAPI double sigdsp_resampler_get_latency_samples_d(const SigDspResamplerD* resampler);
+SIGDSP_CAPI SigDspResult sigdsp_resampler_process_d(SigDspResamplerD* resampler, const double* input, size_t inputCount,
+	double* output, size_t outputCapacity, size_t* produced);
+
 #ifdef __cplusplus
 }
 #endif

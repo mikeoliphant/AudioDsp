@@ -36,6 +36,11 @@
 //
 // T is the sample type of the audio, the rings and the correlation lanes. Tap positions, the correlation totals and the
 // onset detector are double, and the parameters and gain smoothers float, whatever T is.
+//
+// The same engine plays a recorded source at another speed (TimeStretcher.h). The write head then advances through the
+// source at the speed instead of one sample a sample, and the tap at the pitch ratio as here, so the delay drifts at
+// their difference and everything below (splices, fades, the guard, the landing range) works in it: the speed is 1 in
+// the shifter, where every expression reduces to the one it always was.
 
 #include <cstdint>
 #include <cstddef>
@@ -47,6 +52,9 @@
 
 namespace SigDsp
 {
+
+template <Sample T>
+class TimeStretcher;
 
 template <Sample T>
 class PitchShifter
@@ -104,6 +112,9 @@ public:
 	}
 
 private:
+	// TimeStretcher drives the engine through the private calls below (InitEngine() to Stretch())
+	friend class TimeStretcher<T>;
+
 	// Power-of-two ring indexed by absolute sample number; sample i lives at buf[i & mask]. Mirrored (every sample
 	// written twice, size apart) so any window ending at sample i is contiguous memory: the correlation is then a
 	// plain dot product the compiler vectorises. Reads are 4-point Hermite so a fractional tap is smooth.
@@ -187,9 +198,21 @@ private:
 
 	static constexpr int HISTORY_CELLS = 50;	// 1 ms energy cells kept for the onset detector
 
+	// The engine's sizes: the largest window (ms) the rings hold, and the drift search's lead (ms)
+	void InitEngine(double sampleRate, double maxWindowMs, double searchLeadMs);
+
+	// The shift loop. Live (Source = false): input holds count frames, one written per frame. Source: input holds
+	// sourceFrames frames of a whole recording, read from the write head as it advances at the speed (past either end:
+	// silence); returns the frames whose tap was still inside the recording.
+	template <bool Source>
+	size_t Run(const T* const* input, size_t sourceFrames, T* const* output, size_t numChannels, size_t count);
+
+	// Source mode: writes the next source frame to the rings and (if detect) runs the detector on it; true on an onset
+	bool WriteSourceFrame(const T* const* input, size_t sourceFrames, size_t numChannels, bool detect = true);
+
 	void ApplyWindow();
 	void UpdateFadeRange();
-	int LowGuard() const;
+	int LowGuard(double headSpeed) const;
 	int FadeFor(double ncc, double room) const;
 	void ResetState();
 	double NccAt(int64_t b) const;
@@ -204,6 +227,20 @@ private:
 	Window window = DEFAULT_WINDOW;
 	float mix = 1.0f;
 	double ratio = 1.0;
+
+	// Source mode (TimeStretcher): the write head's speed (1 in the shifter), its position (absolute, fractional), the
+	// window in ms in place of the Window (0: the Window), and the absolute index of the source's first frame
+	double speed = 1.0;
+	double head = 0.0;
+	double windowMs = 0.0;
+	int64_t origin = 0;
+	double searchLeadMs = 0.0;
+
+	// Source mode: an attack the head has written that the tap hasn't reached (its absolute frame; -1: none). It is
+	// re-synced to land at the front of the landing range, either way and after a fade, once (pendingChecked), and no
+	// drift splice jumps over it (see Run())
+	int64_t pendingOnset = -1;
+	bool pendingChecked = false;
 
 	// The shift fades in against the dry once the rings have been primed: after a reset the tap reads a cleared
 	// ring for one floor delay, so the fade-in waits for primeLeft samples
