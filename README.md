@@ -37,8 +37,13 @@ A library of C++20 DSP classes, including FFT, convolution, impulse response, re
 - **`SigDsp::Worker`**, **`SigDsp::JobScheduler`** (`SigDsp/Worker.h`, `SigDsp/Job.h`): background work for real-time
   objects. A `Worker` is a thread; implement `JobScheduler` to run jobs your own way. A job the scheduler hasn't run in
   time is run by the audio thread, so a slow scheduler costs CPU, not audio.
+- **`SigDsp::EnvelopeFollower<T>`** (`SigDsp/EnvelopeFollower.h`): one-pole level follower with attack and release
+  times, on |x|, x squared or a level you supply; per sample or per block.
+- **`SigDsp::MagnitudeSpectrum<T>`** (`SigDsp/MagnitudeSpectrum.h`): the magnitude spectrum of a block, Hann-windowed
+  or not, bins DC through Nyquist.
 - **`SigDsp::PitchDetector<T>`** (`SigDsp/PitchDetector.h`): monophonic pitch detection by FFT autocorrelation
-  (from Bazz), with parabolic interpolation of the period.
+  (from Bazz), with parabolic interpolation of the period. `DetectPeaks()` gives every candidate with its correlation
+  and clarity, for callers that choose among them.
 - **`SigDsp::PitchShifter<T>`** (`SigDsp/PitchShifter.h`): polyphonic pitch shifter, a correlation-spliced delay line
   with pick-attack re-sync. Mono or stereo, no allocation in `Process()`.
 
@@ -60,7 +65,18 @@ target_link_libraries(MyTarget PRIVATE SigDsp)
 
 Third-party code is copied into `deps/` (each folder's README says from where) and built into the library.
 
-The C# wrapper is in `CSharp/`.
+Built on its own, the project also builds the C API (`CAPI/SigDspCAPI.h`, option `SIGDSP_BUILD_CAPI`; off when another
+project includes SigDsp) as shared libraries in `build/bin/` (`build/bin/Release/` with Visual Studio): `sigdsp-capi`,
+and on x64 a second build for CPUs with AVX2 and FMA, `sigdsp-capi-avx2`.
+
+## C#
+
+The C# wrapper (`CSharp/SigDsp`, .NET 10) wraps the C API. Its classes are generic on the sample type, as the C++ ones
+are (`PitchShifter<float>`, `PitchDetector<double>`), and pass spans straight through without copying. At the first
+call it loads `sigdsp-capi-avx2` if the CPU has AVX2 and FMA, `sigdsp-capi` otherwise (`SigDspLibrary` says which; set
+`SigDspLibrary.ForceBaseline`, or the environment variable `SIGDSP_FORCE_BASELINE=1`, to load the baseline build). The
+two builds' results differ in the last bits (FMA rounds once). Build the C++ project first: the C# project copies the
+native libraries from `build/bin/` (or from `SigDspNativeDir`).
 
 ## License
 

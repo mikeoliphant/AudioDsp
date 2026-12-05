@@ -14,7 +14,11 @@
 // time. There is no confidence measure: noise still gets a pitch, so callers gate (Bazz on onsets; Stompbox's tuner
 // UI ignores pitches below 20 Hz).
 //
-// Init() allocates; DetectPitch() doesn't.
+// DetectPeaks() gives every candidate instead, with its correlation (which grows with level, so a threshold on it is
+// also a loudness gate) and its clarity (the correlation over the window's energy: 1 is a perfect repeat), for callers
+// that choose among them themselves (ChartPlayer's note detection prefers the candidate nearest the last pitch).
+//
+// Init() allocates; DetectPitch() and DetectPeaks() don't.
 
 #include <cstddef>
 #include <complex>
@@ -31,6 +35,14 @@ template <Sample T>
 class PitchDetector
 {
 public:
+	// A candidate pitch: an autocorrelation peak
+	struct Peak
+	{
+		T Frequency;	// Hz
+		T Correlation;	// The autocorrelation at the peak: the sum of x[n] * x[n + period] over the window
+		T Clarity;		// Correlation over the window's energy (the sum of x[n] squared): 1 is a perfect repeat
+	};
+
 	// The window is the number of samples each detection looks at. It must hold at least two periods of the lowest
 	// pitch to detect (4096 at 48 kHz reaches about 25 Hz).
 	void Init(double sampleRate, size_t windowSize);
@@ -43,7 +55,21 @@ public:
 	// The pitch in Hz of the GetWindowSize() samples in window (oldest first), or 0 if there is none
 	T DetectPitch(std::span<const T> window);
 
+	// The candidate pitches of the window, highest first: every autocorrelation peak after it first goes negative, down
+	// to minFrequency, with a correlation of at least minCorrelation. Writes up to peaks.size() of them and returns how
+	// many.
+	size_t DetectPeaks(std::span<const T> window, std::span<Peak> peaks, T minCorrelation, double minFrequency);
+
 private:
+	// Fills autocorrelation (unscaled) from the window; false if there's nothing to search
+	bool Autocorrelate(std::span<const T> window);
+
+	// The first lag after the autocorrelation goes negative, where the search starts
+	size_t GetFirstLag() const;
+
+	// The peak at lag refined by a parabola through it and its neighbors: the offset from lag (-1 to 1) and its value
+	void Interpolate(size_t lag, T& offset, T& value) const;
+
 	double sampleRate = 0.0;
 	size_t windowSize = 0;
 

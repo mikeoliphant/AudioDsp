@@ -4,6 +4,32 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- The native C API (CAPI/), from the CMake build: build/bin/Release/ (preferred whatever this project's
+       configuration: DSP code is slow in Debug), then build/bin/<Configuration>/, then build/bin/ (single-config
+       generators). Set SigDspNativeDir to use another build. -->
+  <PropertyGroup>
+    <SigDspBuildBin>$(MSBuildThisFileDirectory)../../build/bin/</SigDspBuildBin>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SigDspNativeDir)' == '' And Exists('$(SigDspBuildBin)Release')">
+    <SigDspNativeDir>$(SigDspBuildBin)Release/</SigDspNativeDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SigDspNativeDir)' == '' And Exists('$(SigDspBuildBin)$(Configuration)')">
+    <SigDspNativeDir>$(SigDspBuildBin)$(Configuration)/</SigDspNativeDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SigDspNativeDir)' == ''">
+    <SigDspNativeDir>$(SigDspBuildBin)</SigDspNativeDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(SigDspNativeDir)sigdsp-capi*.dll;$(SigDspNativeDir)libsigdsp-capi*.so;$(SigDspNativeDir)libsigdsp-capi*.dylib"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 
 </Project>

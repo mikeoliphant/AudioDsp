@@ -1,12 +1,17 @@
 #pragma once
 
 // SIMD for SigDsp's own .cpp files, where compilers don't vectorize a loop themselves (MSVC doesn't vectorize
-// floating-point sums, even split into lanes). SSE2 on x86 (always there on x64), NEON on Arm (doubles only on
-// 64-bit Arm), plain lanes elsewhere.
+// floating-point sums, even split into lanes). AVX2 with FMA on x86 when built for it (/arch:AVX2,
+// -march=x86-64-v3: the C API's second x64 build), else SSE2 (always there on x64); NEON on Arm (doubles only on
+// 64-bit Arm); plain lanes elsewhere. FMA rounds once where SSE2 rounds twice, so the AVX2 build's sums differ from
+// the SSE2 build's in the last bits.
 
 #include <cstddef>
 
-#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && (_M_IX86_FP >= 2))
+#if defined(__AVX2__)
+#define SIGDSP_SIMD_AVX2 1
+#include <immintrin.h>
+#elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && (_M_IX86_FP >= 2))
 #define SIGDSP_SIMD_SSE2 1
 #include <emmintrin.h>
 #elif defined(__ARM_NEON) || defined(_M_ARM64)
@@ -32,7 +37,35 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 	for (size_t i = blocks; i < count; i++)
 		tail += a[i] * b[i];
 
-#if defined(SIGDSP_SIMD_SSE2)
+#if defined(SIGDSP_SIMD_AVX2)
+	__m256 sum0 = _mm256_setzero_ps();
+	__m256 sum1 = _mm256_setzero_ps();
+	__m256 sum2 = _mm256_setzero_ps();
+	__m256 sum3 = _mm256_setzero_ps();
+	size_t i = 0;
+
+	// Four sums in flight (an FMA takes four cycles), two blocks at a time, then the odd block
+	for (; (i + 32) <= blocks; i += 32)
+	{
+		sum0 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i), sum0);
+		sum1 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i + 8), _mm256_loadu_ps(b + i + 8), sum1);
+		sum2 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i + 16), _mm256_loadu_ps(b + i + 16), sum2);
+		sum3 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i + 24), _mm256_loadu_ps(b + i + 24), sum3);
+	}
+
+	if (i < blocks)
+	{
+		sum0 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i), sum0);
+		sum1 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i + 8), _mm256_loadu_ps(b + i + 8), sum1);
+	}
+
+	__m256 sum = _mm256_add_ps(_mm256_add_ps(sum0, sum1), _mm256_add_ps(sum2, sum3));
+	float lanes[4];
+
+	_mm_storeu_ps(lanes, _mm_add_ps(_mm256_castps256_ps128(sum), _mm256_extractf128_ps(sum, 1)));
+
+	return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) + tail;
+#elif defined(SIGDSP_SIMD_SSE2)
 	__m128 sum0 = _mm_setzero_ps();
 	__m128 sum1 = _mm_setzero_ps();
 	__m128 sum2 = _mm_setzero_ps();
@@ -91,7 +124,27 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 	for (size_t i = blocks; i < count; i++)
 		tail += a[i] * b[i];
 
-#if defined(SIGDSP_SIMD_SSE2)
+#if defined(SIGDSP_SIMD_AVX2)
+	__m256d sum0 = _mm256_setzero_pd();
+	__m256d sum1 = _mm256_setzero_pd();
+	__m256d sum2 = _mm256_setzero_pd();
+	__m256d sum3 = _mm256_setzero_pd();
+
+	for (size_t i = 0; i < blocks; i += 16)
+	{
+		sum0 = _mm256_fmadd_pd(_mm256_loadu_pd(a + i), _mm256_loadu_pd(b + i), sum0);
+		sum1 = _mm256_fmadd_pd(_mm256_loadu_pd(a + i + 4), _mm256_loadu_pd(b + i + 4), sum1);
+		sum2 = _mm256_fmadd_pd(_mm256_loadu_pd(a + i + 8), _mm256_loadu_pd(b + i + 8), sum2);
+		sum3 = _mm256_fmadd_pd(_mm256_loadu_pd(a + i + 12), _mm256_loadu_pd(b + i + 12), sum3);
+	}
+
+	__m256d sum = _mm256_add_pd(_mm256_add_pd(sum0, sum1), _mm256_add_pd(sum2, sum3));
+	double lanes[2];
+
+	_mm_storeu_pd(lanes, _mm_add_pd(_mm256_castpd256_pd128(sum), _mm256_extractf128_pd(sum, 1)));
+
+	return (lanes[0] + lanes[1]) + tail;
+#elif defined(SIGDSP_SIMD_SSE2)
 	__m128d sum0 = _mm_setzero_pd();
 	__m128d sum1 = _mm_setzero_pd();
 	__m128d sum2 = _mm_setzero_pd();
