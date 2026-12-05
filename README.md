@@ -22,6 +22,15 @@ A library of C++20 DSP classes, with a C# wrapper to come.
   `SigDsp/AlignedVector.h`). Backed by pffft (deps/pffft), SIMD for float and double.
 - **`SigDsp::PitchDetector<T>`** (`SigDsp/PitchDetector.h`): monophonic pitch detection by FFT autocorrelation
   (from Bazz), with parabolic interpolation of the period.
+- **`SigDsp::Convolver<T>`** (`SigDsp/Convolution.h`): zero-latency convolution with an impulse response of any
+  length (non-uniform partitioned), any host block size, in place allowed. `SetImpulse()` then `Process()`. The
+  partition spectra are a `ConvolutionKernel<T>`, which channels can share and a loader thread can build.
+  Long responses' later stages run on the audio thread in small steps by default; for long reverbs, especially on
+  machines with weak cores, hand them to a background thread with
+  `SetScheduler(SigDsp::Worker::GetShared())`. Output is the same either way, bit for bit.
+- **`SigDsp::Worker`**, **`SigDsp::JobScheduler`** (`SigDsp/Worker.h`, `SigDsp/Job.h`): background work for real-time
+  objects. A `Worker` is a thread; implement `JobScheduler` to run jobs your own way. A job the scheduler hasn't run in
+  time is run by the audio thread, so a slow scheduler costs CPU, not audio.
 
 ## Building
 

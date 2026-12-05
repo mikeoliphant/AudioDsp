@@ -1,65 +1,13 @@
 #include <cassert>
 #include <stdexcept>
 
-#include "pffft.h"
-#include "pffft_double.h"
-
 #include "RealFFT.h"
+#include "Internal/PffftApi.h"
 
 namespace SigDsp
 {
 
-// pffft's float and double APIs, picked by T
-template <Sample T>
-struct Pffft;
-
-template <>
-struct Pffft<float>
-{
-	static PFFFT_Setup* NewSetup(int size)
-	{
-		return pffft_new_setup(size, PFFFT_REAL);
-	}
-
-	static void DestroySetup(PFFFT_Setup* setup)
-	{
-		pffft_destroy_setup(setup);
-	}
-
-	static bool IsValidSize(int size)
-	{
-		return pffft_is_valid_size(size, PFFFT_REAL) != 0;
-	}
-
-	static void TransformOrdered(PFFFT_Setup* setup, const float* input, float* output, float* work, pffft_direction_t direction)
-	{
-		pffft_transform_ordered(setup, input, output, work, direction);
-	}
-};
-
-template <>
-struct Pffft<double>
-{
-	static PFFFTD_Setup* NewSetup(int size)
-	{
-		return pffftd_new_setup(size, PFFFT_REAL);
-	}
-
-	static void DestroySetup(PFFFTD_Setup* setup)
-	{
-		pffftd_destroy_setup(setup);
-	}
-
-	static bool IsValidSize(int size)
-	{
-		return pffftd_is_valid_size(size, PFFFT_REAL) != 0;
-	}
-
-	static void TransformOrdered(PFFFTD_Setup* setup, const double* input, double* output, double* work, pffft_direction_t direction)
-	{
-		pffftd_transform_ordered(setup, input, output, work, direction);
-	}
-};
+using Internal::Pffft;
 
 template <Sample T>
 void RealFFT<T>::SetupDeleter::operator()(Setup* setup) const

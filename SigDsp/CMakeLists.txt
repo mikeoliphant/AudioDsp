@@ -13,6 +13,10 @@ target_include_directories(SigDsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_include_directories(SigDsp PRIVATE ${PFFFT_DIR})
 target_compile_definitions(SigDsp PRIVATE PFFFT_STATIC_DEFINE _USE_MATH_DEFINES)
 
+# Worker's thread
+find_package(Threads REQUIRED)
+target_link_libraries(SigDsp PUBLIC Threads::Threads)
+
 if(UNIX)
 	target_link_libraries(SigDsp PUBLIC m)
 endif()
