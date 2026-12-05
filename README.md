@@ -69,6 +69,13 @@ Built on its own, the project also builds the C API (`CAPI/SigDspCAPI.h`, option
 project includes SigDsp) as shared libraries in `build/bin/` (`build/bin/Release/` with Visual Studio): `sigdsp-capi`,
 and on x64 a second build for CPUs with AVX2 and FMA, `sigdsp-capi-avx2`.
 
+The C API libraries export the `sigdsp_` functions and nothing else, and SigDsp's static libraries are built with hidden
+symbols, so a plugin or library built with SigDsp doesn't export it either. Code that exports more can clash with
+another copy of SigDsp (or pffft) loaded in the same process, as plugins in a DAW are. Keep it that way: name every C
+API function `sigdsp_...` (on Linux, `CAPI/sigdsp-capi.map` exports exactly those) and mark it `SIGDSP_CAPI`. To
+check, `nm -D --defined-only libsigdsp-capi.so` on Linux or `dumpbin /exports sigdsp-capi.dll` on Windows lists only
+`sigdsp_` functions.
+
 ## C#
 
 The C# wrapper (`CSharp/SigDsp`, .NET 10) wraps the C API. Its classes are generic on the sample type, as the C++ ones

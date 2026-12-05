@@ -23,7 +23,13 @@ function(sigdsp_add_library name)
 		target_link_libraries(${name} PUBLIC m)
 	endif()
 
-	set_property(TARGET ${name} PROPERTY POSITION_INDEPENDENT_CODE ON)
+	# Hidden symbols: a shared library or plugin built with SigDsp (the C API, Stompbox) doesn't export SigDsp's code or
+	# pffft's, which would clash with another copy loaded in the same process (plugins in a DAW). Keep it so.
+	set_target_properties(${name} PROPERTIES
+		POSITION_INDEPENDENT_CODE ON
+		C_VISIBILITY_PRESET hidden
+		CXX_VISIBILITY_PRESET hidden
+		VISIBILITY_INLINES_HIDDEN ON)
 endfunction()
 
 sigdsp_add_library(SigDsp)

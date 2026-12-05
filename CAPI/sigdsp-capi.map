@@ -1,0 +1,9 @@
+/* The C API's exports on Linux (CAPI/CMakeLists.txt): its sigdsp_ functions only. Everything else stays inside the
+   library, so it can't clash with other code loaded in the same process (another SigDsp, in another plugin). */
+{
+	global:
+		sigdsp_*;
+
+	local:
+		*;
+};

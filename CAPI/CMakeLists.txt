@@ -12,6 +12,15 @@ function(sigdsp_add_capi name library)
 		VISIBILITY_INLINES_HIDDEN ON
 		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+	# Linux: export the sigdsp_ functions and nothing else (sigdsp-capi.map), not even the standard library's template
+	# instances hidden visibility leaves out. Windows exports only what's marked SIGDSP_CAPI.
+	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		set(map ${CMAKE_CURRENT_SOURCE_DIR}/sigdsp-capi.map)
+
+		target_link_options(${name} PRIVATE "LINKER:--version-script=${map}")
+		set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS ${map})
+	endif()
 endfunction()
 
 sigdsp_add_capi(sigdsp-capi SigDsp)
