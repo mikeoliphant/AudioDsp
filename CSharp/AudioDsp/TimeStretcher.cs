@@ -1,9 +1,9 @@
 using System.Numerics;
 
-namespace SigDsp
+namespace AudioDsp
 {
     /// <summary>
-    /// Time stretching and pitch shifting of a recording (SigDsp/TimeStretcher.h): plays a source held in memory (a whole
+    /// Time stretching and pitch shifting of a recording (AudioDsp/TimeStretcher.h): plays a source held in memory (a whole
     /// song) at a speed, with a pitch shift, in real time, mono or stereo. The pitch shifter's splicing engine, with the
     /// write head moving through the source at the speed. T is float or double. Process() doesn't allocate; Init() does.
     /// </summary>
@@ -27,9 +27,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_timestretcher_create_f(), Native.sigdsp_timestretcher_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_timestretcher_create_f(), Native.audiodsp_timestretcher_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_timestretcher_create_d(), Native.sigdsp_timestretcher_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_timestretcher_create_d(), Native.audiodsp_timestretcher_destroy_d);
         }
 
         /// <summary>
@@ -38,9 +38,9 @@ namespace SigDsp
         public void Init(double sampleRate)
         {
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_timestretcher_init_f(handle, sampleRate));
+                Native.Check(Native.audiodsp_timestretcher_init_f(handle, sampleRate));
             else
-                Native.Check(Native.sigdsp_timestretcher_init_d(handle, sampleRate));
+                Native.Check(Native.audiodsp_timestretcher_init_d(handle, sampleRate));
         }
 
         /// <summary>
@@ -51,17 +51,17 @@ namespace SigDsp
             get
             {
                 if (typeof(T) == typeof(float))
-                    return Native.sigdsp_timestretcher_get_speed_f(handle);
+                    return Native.audiodsp_timestretcher_get_speed_f(handle);
 
-                return Native.sigdsp_timestretcher_get_speed_d(handle);
+                return Native.audiodsp_timestretcher_get_speed_d(handle);
             }
 
             set
             {
                 if (typeof(T) == typeof(float))
-                    Native.sigdsp_timestretcher_set_speed_f(handle, value);
+                    Native.audiodsp_timestretcher_set_speed_f(handle, value);
                 else
-                    Native.sigdsp_timestretcher_set_speed_d(handle, value);
+                    Native.audiodsp_timestretcher_set_speed_d(handle, value);
             }
         }
 
@@ -71,9 +71,9 @@ namespace SigDsp
         public void SetSemitones(float semitones)
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_timestretcher_set_semitones_f(handle, semitones);
+                Native.audiodsp_timestretcher_set_semitones_f(handle, semitones);
             else
-                Native.sigdsp_timestretcher_set_semitones_d(handle, semitones);
+                Native.audiodsp_timestretcher_set_semitones_d(handle, semitones);
         }
 
         /// <summary>
@@ -83,9 +83,9 @@ namespace SigDsp
         public void SetWindowMs(double windowMs)
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_timestretcher_set_window_ms_f(handle, windowMs);
+                Native.audiodsp_timestretcher_set_window_ms_f(handle, windowMs);
             else
-                Native.sigdsp_timestretcher_set_window_ms_d(handle, windowMs);
+                Native.audiodsp_timestretcher_set_window_ms_d(handle, windowMs);
         }
 
         /// <summary>
@@ -97,17 +97,17 @@ namespace SigDsp
             get
             {
                 if (typeof(T) == typeof(float))
-                    return Native.sigdsp_timestretcher_get_position_f(handle);
+                    return Native.audiodsp_timestretcher_get_position_f(handle);
 
-                return Native.sigdsp_timestretcher_get_position_d(handle);
+                return Native.audiodsp_timestretcher_get_position_d(handle);
             }
 
             set
             {
                 if (typeof(T) == typeof(float))
-                    Native.sigdsp_timestretcher_set_position_f(handle, value);
+                    Native.audiodsp_timestretcher_set_position_f(handle, value);
                 else
-                    Native.sigdsp_timestretcher_set_position_d(handle, value);
+                    Native.audiodsp_timestretcher_set_position_d(handle, value);
             }
         }
 
@@ -161,10 +161,10 @@ namespace SigDsp
                 sources = null;
 
             if (typeof(T) == typeof(float))
-                return (int)Native.sigdsp_timestretcher_process_f(handle, (float**)sources, (nuint)sourceFrames, (float**)outputs,
+                return (int)Native.audiodsp_timestretcher_process_f(handle, (float**)sources, (nuint)sourceFrames, (float**)outputs,
                     (nuint)numChannels, (nuint)numFrames);
 
-            return (int)Native.sigdsp_timestretcher_process_d(handle, (double**)sources, (nuint)sourceFrames, (double**)outputs,
+            return (int)Native.audiodsp_timestretcher_process_d(handle, (double**)sources, (nuint)sourceFrames, (double**)outputs,
                 (nuint)numChannels, (nuint)numFrames);
         }
 

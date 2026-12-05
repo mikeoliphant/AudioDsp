@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SigDsp
+namespace AudioDsp
 {
     /// <summary>
     /// What a sample's level is, for EnvelopeFollower
@@ -24,7 +24,7 @@ namespace SigDsp
     }
 
     /// <summary>
-    /// Envelope follower (SigDsp/EnvelopeFollower.h): a one-pole smoother of the input's level, with separate attack
+    /// Envelope follower (AudioDsp/EnvelopeFollower.h): a one-pole smoother of the input's level, with separate attack
     /// (rising) and release (falling) times, each the time to move 63% of the way to a steady level (0: at once). Takes
     /// blocks: per-sample calls would cost a native call each. T is float or double. Nothing allocates.
     /// </summary>
@@ -37,9 +37,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_envelopefollower_create_f(), Native.sigdsp_envelopefollower_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_envelopefollower_create_f(), Native.audiodsp_envelopefollower_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_envelopefollower_create_d(), Native.sigdsp_envelopefollower_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_envelopefollower_create_d(), Native.audiodsp_envelopefollower_destroy_d);
         }
 
         /// <summary>
@@ -48,9 +48,9 @@ namespace SigDsp
         public void Init(double sampleRate, double attackMs, double releaseMs, EnvelopeDetection detection = EnvelopeDetection.Absolute)
         {
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_envelopefollower_init_f(handle, sampleRate, attackMs, releaseMs, (int)detection));
+                Native.Check(Native.audiodsp_envelopefollower_init_f(handle, sampleRate, attackMs, releaseMs, (int)detection));
             else
-                Native.Check(Native.sigdsp_envelopefollower_init_d(handle, sampleRate, attackMs, releaseMs, (int)detection));
+                Native.Check(Native.audiodsp_envelopefollower_init_d(handle, sampleRate, attackMs, releaseMs, (int)detection));
         }
 
         /// <summary>
@@ -59,9 +59,9 @@ namespace SigDsp
         public void Reset(T value = default)
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_envelopefollower_reset_f(handle, *(float*)&value);
+                Native.audiodsp_envelopefollower_reset_f(handle, *(float*)&value);
             else
-                Native.sigdsp_envelopefollower_reset_d(handle, *(double*)&value);
+                Native.audiodsp_envelopefollower_reset_d(handle, *(double*)&value);
         }
 
         /// <summary>
@@ -73,13 +73,13 @@ namespace SigDsp
             {
                 if (typeof(T) == typeof(float))
                 {
-                    float value = Native.sigdsp_envelopefollower_get_value_f(handle);
+                    float value = Native.audiodsp_envelopefollower_get_value_f(handle);
 
                     return *(T*)&value;
                 }
                 else
                 {
-                    double value = Native.sigdsp_envelopefollower_get_value_d(handle);
+                    double value = Native.audiodsp_envelopefollower_get_value_d(handle);
 
                     return *(T*)&value;
                 }
@@ -95,13 +95,13 @@ namespace SigDsp
             {
                 if (typeof(T) == typeof(float))
                 {
-                    float value = Native.sigdsp_envelopefollower_process_f(handle, (float*)data, (nuint)input.Length);
+                    float value = Native.audiodsp_envelopefollower_process_f(handle, (float*)data, (nuint)input.Length);
 
                     return *(T*)&value;
                 }
                 else
                 {
-                    double value = Native.sigdsp_envelopefollower_process_d(handle, (double*)data, (nuint)input.Length);
+                    double value = Native.audiodsp_envelopefollower_process_d(handle, (double*)data, (nuint)input.Length);
 
                     return *(T*)&value;
                 }
@@ -120,9 +120,9 @@ namespace SigDsp
             fixed (T* envelopeData = envelope)
             {
                 if (typeof(T) == typeof(float))
-                    Native.sigdsp_envelopefollower_process_envelope_f(handle, (float*)inputData, (float*)envelopeData, (nuint)input.Length);
+                    Native.audiodsp_envelopefollower_process_envelope_f(handle, (float*)inputData, (float*)envelopeData, (nuint)input.Length);
                 else
-                    Native.sigdsp_envelopefollower_process_envelope_d(handle, (double*)inputData, (double*)envelopeData, (nuint)input.Length);
+                    Native.audiodsp_envelopefollower_process_envelope_d(handle, (double*)inputData, (double*)envelopeData, (nuint)input.Length);
             }
         }
 

@@ -3,7 +3,7 @@
 
 #include "MagnitudeSpectrum.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 template <Sample T>

@@ -17,7 +17,7 @@
 #include "AlignedVector.h"
 #include "RealFFT.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 template <Sample T>

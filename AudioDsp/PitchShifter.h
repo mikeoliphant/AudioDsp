@@ -50,7 +50,7 @@
 #include "Sample.h"
 #include "ChannelView.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 template <Sample T>

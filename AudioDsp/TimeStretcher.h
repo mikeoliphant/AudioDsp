@@ -25,7 +25,7 @@
 #include "ChannelView.h"
 #include "PitchShifter.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 template <Sample T>

@@ -4,18 +4,18 @@
 //
 //   A whole signal at once (a file being loaded):
 //
-//     std::vector<float> converted = SigDsp::Resample<float>(input, 44100, 48000);
+//     std::vector<float> converted = AudioDsp::Resample<float>(input, 44100, 48000);
 //
 //   A stream, in real time:
 //
-//     SigDsp::Resampler<float> resampler;
+//     AudioDsp::Resampler<float> resampler;
 //
 //     resampler.Init(44100, 48000, maxBlockSize);                 // allocates: not on the audio thread
 //     size_t produced = resampler.Process(input, output);         // a varying number of samples
 //
 //   Running a processor at another rate (a model trained at 48 kHz, in a 44.1 kHz host), block for block:
 //
-//     SigDsp::RateAdapter<float> adapter;
+//     AudioDsp::RateAdapter<float> adapter;
 //
 //     adapter.Init(44100, 48000, maxBlockSize);
 //     adapter.Process(input, output, [&](std::span<const float> in, std::span<float> out) { model.Process(in, out); });
@@ -40,7 +40,7 @@
 #include "Sample.h"
 #include "AlignedVector.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 struct ResamplerOptions

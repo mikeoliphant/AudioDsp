@@ -1,9 +1,9 @@
-# SigDsp for C#
+# AudioDsp for C#
 
-The C# wrapper for SigDsp's C API (`../CAPI/SigDspCAPI.h`). See the main README's "C#" section.
+The C# wrapper for AudioDsp's C API (`../CAPI/AudioDspCAPI.h`). See the main README's "C#" section.
 
 ```csharp
-using SigDsp;
+using AudioDsp;
 
 using var shifter = new PitchShifter<float>();
 

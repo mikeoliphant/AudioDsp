@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SigDsp
+namespace AudioDsp
 {
     public enum SpectrumWindow
     {
@@ -16,7 +16,7 @@ namespace SigDsp
     }
 
     /// <summary>
-    /// Magnitude spectrum of a block (SigDsp/MagnitudeSpectrum.h): windowed, real FFT, |X[k]| for bins 0 (DC) through
+    /// Magnitude spectrum of a block (AudioDsp/MagnitudeSpectrum.h): windowed, real FFT, |X[k]| for bins 0 (DC) through
     /// FftSize / 2 (Nyquist); bin k is at k * sampleRate / FftSize Hz. Unnormalised: a sine of amplitude A at a bin's
     /// centre gives about A * FftSize / 4 with the Hann window. T is float or double. Init() allocates; Compute()
     /// doesn't.
@@ -30,9 +30,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_magnitudespectrum_create_f(), Native.sigdsp_magnitudespectrum_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_magnitudespectrum_create_f(), Native.audiodsp_magnitudespectrum_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_magnitudespectrum_create_d(), Native.sigdsp_magnitudespectrum_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_magnitudespectrum_create_d(), Native.audiodsp_magnitudespectrum_destroy_d);
         }
 
         /// <summary>
@@ -43,9 +43,9 @@ namespace SigDsp
             ArgumentOutOfRangeException.ThrowIfNegative(fftSize);
 
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_magnitudespectrum_init_f(handle, (nuint)fftSize, (int)window));
+                Native.Check(Native.audiodsp_magnitudespectrum_init_f(handle, (nuint)fftSize, (int)window));
             else
-                Native.Check(Native.sigdsp_magnitudespectrum_init_d(handle, (nuint)fftSize, (int)window));
+                Native.Check(Native.audiodsp_magnitudespectrum_init_d(handle, (nuint)fftSize, (int)window));
         }
 
         public int FftSize
@@ -53,9 +53,9 @@ namespace SigDsp
             get
             {
                 if (typeof(T) == typeof(float))
-                    return (int)Native.sigdsp_magnitudespectrum_get_fft_size_f(handle);
+                    return (int)Native.audiodsp_magnitudespectrum_get_fft_size_f(handle);
 
-                return (int)Native.sigdsp_magnitudespectrum_get_fft_size_d(handle);
+                return (int)Native.audiodsp_magnitudespectrum_get_fft_size_d(handle);
             }
         }
 
@@ -67,9 +67,9 @@ namespace SigDsp
             get
             {
                 if (typeof(T) == typeof(float))
-                    return (int)Native.sigdsp_magnitudespectrum_get_num_bins_f(handle);
+                    return (int)Native.audiodsp_magnitudespectrum_get_num_bins_f(handle);
 
-                return (int)Native.sigdsp_magnitudespectrum_get_num_bins_d(handle);
+                return (int)Native.audiodsp_magnitudespectrum_get_num_bins_d(handle);
             }
         }
 
@@ -84,12 +84,12 @@ namespace SigDsp
             {
                 if (typeof(T) == typeof(float))
                 {
-                    Native.Check(Native.sigdsp_magnitudespectrum_compute_f(handle, (float*)inputData, (nuint)input.Length,
+                    Native.Check(Native.audiodsp_magnitudespectrum_compute_f(handle, (float*)inputData, (nuint)input.Length,
                         (float*)magnitudeData, (nuint)magnitudes.Length));
                 }
                 else
                 {
-                    Native.Check(Native.sigdsp_magnitudespectrum_compute_d(handle, (double*)inputData, (nuint)input.Length,
+                    Native.Check(Native.audiodsp_magnitudespectrum_compute_d(handle, (double*)inputData, (nuint)input.Length,
                         (double*)magnitudeData, (nuint)magnitudes.Length));
                 }
             }

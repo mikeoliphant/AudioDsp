@@ -4,7 +4,7 @@
 
 #include "EnvelopeFollower.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // The one-pole coefficient for a time constant (0: follow at once)

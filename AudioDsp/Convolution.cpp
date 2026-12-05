@@ -6,7 +6,7 @@
 #include "AlignedVector.h"
 #include "Internal/PffftApi.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 using Internal::Pffft;

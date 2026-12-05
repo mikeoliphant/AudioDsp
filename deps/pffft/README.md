@@ -6,4 +6,4 @@ The library files of pffft (https://github.com/marton78/pffft), copied unchanged
 Headers are flattened into this folder. To update, copy the same files from a newer tag and update this file.
 
 pffft picks its SIMD at compile time: SSE (float) and SSE2 (double) on x86-64, AVX for double when the compiler
-targets it, NEON on Arm. License: BSD-style (FFTPACK / UCAR), see LICENSE.txt and SigDsp's THIRD-PARTY-NOTICES.txt.
+targets it, NEON on Arm. License: BSD-style (FFTPACK / UCAR), see LICENSE.txt and AudioDsp's THIRD-PARTY-NOTICES.txt.

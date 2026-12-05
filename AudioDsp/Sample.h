@@ -2,7 +2,7 @@
 
 #include <concepts>
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // The sample types the library's audio classes are instantiated for

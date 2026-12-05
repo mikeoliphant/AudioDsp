@@ -5,7 +5,7 @@
 
 #include "PitchDetector.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // Share of the highest autocorrelation peak the period's peak needs (McLeod's pitch method uses 0.93 too, on its

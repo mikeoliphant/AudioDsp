@@ -9,7 +9,7 @@
 #include "PitchShifter.h"
 #include "Internal/Simd.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // Tuning, all in ms so every rate behaves the same. The values are the ones the original's bench settled on.

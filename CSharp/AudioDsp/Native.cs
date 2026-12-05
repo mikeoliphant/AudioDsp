@@ -1,17 +1,17 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace SigDsp
+namespace AudioDsp
 {
-    // The C API (CAPI/SigDspCAPI.h). Handles are passed as NativeHandle; arrays as pointers.
+    // The C API (CAPI/AudioDspCAPI.h). Handles are passed as NativeHandle; arrays as pointers.
     internal static unsafe partial class Native
     {
-        const string Library = SigDspLibrary.BaselineName;
+        const string Library = AudioDspLibrary.BaselineName;
 
         // Runs before the first import is called: from then on the resolver picks the build
         static Native()
         {
-            NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, SigDspLibrary.Resolve);
+            NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, AudioDspLibrary.Resolve);
         }
 
         internal enum Result
@@ -33,7 +33,7 @@ namespace SigDsp
             if (result == Result.Ok)
                 return;
 
-            string message = GetString(sigdsp_get_last_error());
+            string message = GetString(audiodsp_get_last_error());
 
             throw result switch
             {
@@ -56,314 +56,314 @@ namespace SigDsp
         internal static void CheckSampleType<T>() where T : unmanaged, IFloatingPointIeee754<T>
         {
             if ((typeof(T) != typeof(float)) && (typeof(T) != typeof(double)))
-                throw new NotSupportedException($"SigDsp works with float and double samples, not {typeof(T).Name}");
+                throw new NotSupportedException($"AudioDsp works with float and double samples, not {typeof(T).Name}");
         }
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_get_version();
+        internal static partial nint audiodsp_get_version();
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_get_instruction_set();
+        internal static partial nint audiodsp_get_instruction_set();
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_get_last_error();
+        internal static partial nint audiodsp_get_last_error();
 
         // PitchShifter
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_pitchshifter_create_f();
+        internal static partial nint audiodsp_pitchshifter_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_destroy_f(nint shifter);
+        internal static partial void audiodsp_pitchshifter_destroy_f(nint shifter);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchshifter_init_f(NativeHandle shifter, double sampleRate);
+        internal static partial Result audiodsp_pitchshifter_init_f(NativeHandle shifter, double sampleRate);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_reset_f(NativeHandle shifter);
+        internal static partial void audiodsp_pitchshifter_reset_f(NativeHandle shifter);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_set_semitones_f(NativeHandle shifter, float semitones);
+        internal static partial void audiodsp_pitchshifter_set_semitones_f(NativeHandle shifter, float semitones);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchshifter_set_window_f(NativeHandle shifter, int window);
+        internal static partial Result audiodsp_pitchshifter_set_window_f(NativeHandle shifter, int window);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_set_mix_f(NativeHandle shifter, float mix);
+        internal static partial void audiodsp_pitchshifter_set_mix_f(NativeHandle shifter, float mix);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchshifter_get_latency_samples_f(NativeHandle shifter);
+        internal static partial nuint audiodsp_pitchshifter_get_latency_samples_f(NativeHandle shifter);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_process_f(NativeHandle shifter, float** input, float** output,
+        internal static partial void audiodsp_pitchshifter_process_f(NativeHandle shifter, float** input, float** output,
             nuint numChannels, nuint numFrames);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_pitchshifter_create_d();
+        internal static partial nint audiodsp_pitchshifter_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_destroy_d(nint shifter);
+        internal static partial void audiodsp_pitchshifter_destroy_d(nint shifter);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchshifter_init_d(NativeHandle shifter, double sampleRate);
+        internal static partial Result audiodsp_pitchshifter_init_d(NativeHandle shifter, double sampleRate);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_reset_d(NativeHandle shifter);
+        internal static partial void audiodsp_pitchshifter_reset_d(NativeHandle shifter);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_set_semitones_d(NativeHandle shifter, float semitones);
+        internal static partial void audiodsp_pitchshifter_set_semitones_d(NativeHandle shifter, float semitones);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchshifter_set_window_d(NativeHandle shifter, int window);
+        internal static partial Result audiodsp_pitchshifter_set_window_d(NativeHandle shifter, int window);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_set_mix_d(NativeHandle shifter, float mix);
+        internal static partial void audiodsp_pitchshifter_set_mix_d(NativeHandle shifter, float mix);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchshifter_get_latency_samples_d(NativeHandle shifter);
+        internal static partial nuint audiodsp_pitchshifter_get_latency_samples_d(NativeHandle shifter);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchshifter_process_d(NativeHandle shifter, double** input, double** output,
+        internal static partial void audiodsp_pitchshifter_process_d(NativeHandle shifter, double** input, double** output,
             nuint numChannels, nuint numFrames);
 
         // PitchDetector
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_pitchdetector_create_f();
+        internal static partial nint audiodsp_pitchdetector_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchdetector_destroy_f(nint detector);
+        internal static partial void audiodsp_pitchdetector_destroy_f(nint detector);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchdetector_init_f(NativeHandle detector, double sampleRate, nuint windowSize);
+        internal static partial Result audiodsp_pitchdetector_init_f(NativeHandle detector, double sampleRate, nuint windowSize);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchdetector_get_window_size_f(NativeHandle detector);
+        internal static partial nuint audiodsp_pitchdetector_get_window_size_f(NativeHandle detector);
 
         [LibraryImport(Library)]
-        internal static partial float sigdsp_pitchdetector_detect_pitch_f(NativeHandle detector, float* window, nuint count);
+        internal static partial float audiodsp_pitchdetector_detect_pitch_f(NativeHandle detector, float* window, nuint count);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_pitchdetector_create_d();
+        internal static partial nint audiodsp_pitchdetector_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_pitchdetector_destroy_d(nint detector);
+        internal static partial void audiodsp_pitchdetector_destroy_d(nint detector);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_pitchdetector_init_d(NativeHandle detector, double sampleRate, nuint windowSize);
+        internal static partial Result audiodsp_pitchdetector_init_d(NativeHandle detector, double sampleRate, nuint windowSize);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchdetector_get_window_size_d(NativeHandle detector);
+        internal static partial nuint audiodsp_pitchdetector_get_window_size_d(NativeHandle detector);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_pitchdetector_detect_pitch_d(NativeHandle detector, double* window, nuint count);
+        internal static partial double audiodsp_pitchdetector_detect_pitch_d(NativeHandle detector, double* window, nuint count);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchdetector_detect_peaks_f(NativeHandle detector, float* window, nuint count,
+        internal static partial nuint audiodsp_pitchdetector_detect_peaks_f(NativeHandle detector, float* window, nuint count,
             PitchPeak<float>* peaks, nuint maxPeaks, float minCorrelation, double minFrequency);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_pitchdetector_detect_peaks_d(NativeHandle detector, double* window, nuint count,
+        internal static partial nuint audiodsp_pitchdetector_detect_peaks_d(NativeHandle detector, double* window, nuint count,
             PitchPeak<double>* peaks, nuint maxPeaks, double minCorrelation, double minFrequency);
 
         // MagnitudeSpectrum
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_magnitudespectrum_create_f();
+        internal static partial nint audiodsp_magnitudespectrum_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_magnitudespectrum_destroy_f(nint spectrum);
+        internal static partial void audiodsp_magnitudespectrum_destroy_f(nint spectrum);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_magnitudespectrum_init_f(NativeHandle spectrum, nuint fftSize, int window);
+        internal static partial Result audiodsp_magnitudespectrum_init_f(NativeHandle spectrum, nuint fftSize, int window);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_magnitudespectrum_get_fft_size_f(NativeHandle spectrum);
+        internal static partial nuint audiodsp_magnitudespectrum_get_fft_size_f(NativeHandle spectrum);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_magnitudespectrum_get_num_bins_f(NativeHandle spectrum);
+        internal static partial nuint audiodsp_magnitudespectrum_get_num_bins_f(NativeHandle spectrum);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_magnitudespectrum_compute_f(NativeHandle spectrum, float* input, nuint inputCount,
+        internal static partial Result audiodsp_magnitudespectrum_compute_f(NativeHandle spectrum, float* input, nuint inputCount,
             float* magnitudes, nuint magnitudeCount);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_magnitudespectrum_create_d();
+        internal static partial nint audiodsp_magnitudespectrum_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_magnitudespectrum_destroy_d(nint spectrum);
+        internal static partial void audiodsp_magnitudespectrum_destroy_d(nint spectrum);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_magnitudespectrum_init_d(NativeHandle spectrum, nuint fftSize, int window);
+        internal static partial Result audiodsp_magnitudespectrum_init_d(NativeHandle spectrum, nuint fftSize, int window);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_magnitudespectrum_get_fft_size_d(NativeHandle spectrum);
+        internal static partial nuint audiodsp_magnitudespectrum_get_fft_size_d(NativeHandle spectrum);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_magnitudespectrum_get_num_bins_d(NativeHandle spectrum);
+        internal static partial nuint audiodsp_magnitudespectrum_get_num_bins_d(NativeHandle spectrum);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_magnitudespectrum_compute_d(NativeHandle spectrum, double* input, nuint inputCount,
+        internal static partial Result audiodsp_magnitudespectrum_compute_d(NativeHandle spectrum, double* input, nuint inputCount,
             double* magnitudes, nuint magnitudeCount);
 
         // EnvelopeFollower
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_envelopefollower_create_f();
+        internal static partial nint audiodsp_envelopefollower_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_destroy_f(nint follower);
+        internal static partial void audiodsp_envelopefollower_destroy_f(nint follower);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_envelopefollower_init_f(NativeHandle follower, double sampleRate, double attackMs,
+        internal static partial Result audiodsp_envelopefollower_init_f(NativeHandle follower, double sampleRate, double attackMs,
             double releaseMs, int detection);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_reset_f(NativeHandle follower, float value);
+        internal static partial void audiodsp_envelopefollower_reset_f(NativeHandle follower, float value);
 
         [LibraryImport(Library)]
-        internal static partial float sigdsp_envelopefollower_get_value_f(NativeHandle follower);
+        internal static partial float audiodsp_envelopefollower_get_value_f(NativeHandle follower);
 
         [LibraryImport(Library)]
-        internal static partial float sigdsp_envelopefollower_process_f(NativeHandle follower, float* input, nuint count);
+        internal static partial float audiodsp_envelopefollower_process_f(NativeHandle follower, float* input, nuint count);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_process_envelope_f(NativeHandle follower, float* input,
+        internal static partial void audiodsp_envelopefollower_process_envelope_f(NativeHandle follower, float* input,
             float* envelope, nuint count);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_envelopefollower_create_d();
+        internal static partial nint audiodsp_envelopefollower_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_destroy_d(nint follower);
+        internal static partial void audiodsp_envelopefollower_destroy_d(nint follower);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_envelopefollower_init_d(NativeHandle follower, double sampleRate, double attackMs,
+        internal static partial Result audiodsp_envelopefollower_init_d(NativeHandle follower, double sampleRate, double attackMs,
             double releaseMs, int detection);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_reset_d(NativeHandle follower, double value);
+        internal static partial void audiodsp_envelopefollower_reset_d(NativeHandle follower, double value);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_envelopefollower_get_value_d(NativeHandle follower);
+        internal static partial double audiodsp_envelopefollower_get_value_d(NativeHandle follower);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_envelopefollower_process_d(NativeHandle follower, double* input, nuint count);
+        internal static partial double audiodsp_envelopefollower_process_d(NativeHandle follower, double* input, nuint count);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_envelopefollower_process_envelope_d(NativeHandle follower, double* input,
+        internal static partial void audiodsp_envelopefollower_process_envelope_d(NativeHandle follower, double* input,
             double* envelope, nuint count);
 
         // TimeStretcher
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_timestretcher_create_f();
+        internal static partial nint audiodsp_timestretcher_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_destroy_f(nint stretcher);
+        internal static partial void audiodsp_timestretcher_destroy_f(nint stretcher);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_timestretcher_init_f(NativeHandle stretcher, double sampleRate);
+        internal static partial Result audiodsp_timestretcher_init_f(NativeHandle stretcher, double sampleRate);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_speed_f(NativeHandle stretcher, double speed);
+        internal static partial void audiodsp_timestretcher_set_speed_f(NativeHandle stretcher, double speed);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_timestretcher_get_speed_f(NativeHandle stretcher);
+        internal static partial double audiodsp_timestretcher_get_speed_f(NativeHandle stretcher);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_semitones_f(NativeHandle stretcher, float semitones);
+        internal static partial void audiodsp_timestretcher_set_semitones_f(NativeHandle stretcher, float semitones);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_window_ms_f(NativeHandle stretcher, double windowMs);
+        internal static partial void audiodsp_timestretcher_set_window_ms_f(NativeHandle stretcher, double windowMs);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_position_f(NativeHandle stretcher, double frame);
+        internal static partial void audiodsp_timestretcher_set_position_f(NativeHandle stretcher, double frame);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_timestretcher_get_position_f(NativeHandle stretcher);
+        internal static partial double audiodsp_timestretcher_get_position_f(NativeHandle stretcher);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_timestretcher_process_f(NativeHandle stretcher, float** source, nuint sourceFrames,
+        internal static partial nuint audiodsp_timestretcher_process_f(NativeHandle stretcher, float** source, nuint sourceFrames,
             float** output, nuint numChannels, nuint numFrames);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_timestretcher_create_d();
+        internal static partial nint audiodsp_timestretcher_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_destroy_d(nint stretcher);
+        internal static partial void audiodsp_timestretcher_destroy_d(nint stretcher);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_timestretcher_init_d(NativeHandle stretcher, double sampleRate);
+        internal static partial Result audiodsp_timestretcher_init_d(NativeHandle stretcher, double sampleRate);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_speed_d(NativeHandle stretcher, double speed);
+        internal static partial void audiodsp_timestretcher_set_speed_d(NativeHandle stretcher, double speed);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_timestretcher_get_speed_d(NativeHandle stretcher);
+        internal static partial double audiodsp_timestretcher_get_speed_d(NativeHandle stretcher);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_semitones_d(NativeHandle stretcher, float semitones);
+        internal static partial void audiodsp_timestretcher_set_semitones_d(NativeHandle stretcher, float semitones);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_window_ms_d(NativeHandle stretcher, double windowMs);
+        internal static partial void audiodsp_timestretcher_set_window_ms_d(NativeHandle stretcher, double windowMs);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_timestretcher_set_position_d(NativeHandle stretcher, double frame);
+        internal static partial void audiodsp_timestretcher_set_position_d(NativeHandle stretcher, double frame);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_timestretcher_get_position_d(NativeHandle stretcher);
+        internal static partial double audiodsp_timestretcher_get_position_d(NativeHandle stretcher);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_timestretcher_process_d(NativeHandle stretcher, double** source, nuint sourceFrames,
+        internal static partial nuint audiodsp_timestretcher_process_d(NativeHandle stretcher, double** source, nuint sourceFrames,
             double** output, nuint numChannels, nuint numFrames);
 
         // Resampler
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_resampler_create_f();
+        internal static partial nint audiodsp_resampler_create_f();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_resampler_destroy_f(nint resampler);
+        internal static partial void audiodsp_resampler_destroy_f(nint resampler);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_resampler_init_f(NativeHandle resampler, double inputRate, double outputRate,
+        internal static partial Result audiodsp_resampler_init_f(NativeHandle resampler, double inputRate, double outputRate,
             nuint maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_resampler_reset_f(NativeHandle resampler);
+        internal static partial void audiodsp_resampler_reset_f(NativeHandle resampler);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_resampler_get_max_output_samples_f(NativeHandle resampler, nuint inputCount);
+        internal static partial nuint audiodsp_resampler_get_max_output_samples_f(NativeHandle resampler, nuint inputCount);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_resampler_get_latency_samples_f(NativeHandle resampler);
+        internal static partial double audiodsp_resampler_get_latency_samples_f(NativeHandle resampler);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_resampler_process_f(NativeHandle resampler, float* input, nuint inputCount,
+        internal static partial Result audiodsp_resampler_process_f(NativeHandle resampler, float* input, nuint inputCount,
             float* output, nuint outputCapacity, nuint* produced);
 
         [LibraryImport(Library)]
-        internal static partial nint sigdsp_resampler_create_d();
+        internal static partial nint audiodsp_resampler_create_d();
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_resampler_destroy_d(nint resampler);
+        internal static partial void audiodsp_resampler_destroy_d(nint resampler);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_resampler_init_d(NativeHandle resampler, double inputRate, double outputRate,
+        internal static partial Result audiodsp_resampler_init_d(NativeHandle resampler, double inputRate, double outputRate,
             nuint maxInputBlock, double transitionBand, double attenuationDb, int minimumPhase);
 
         [LibraryImport(Library)]
-        internal static partial void sigdsp_resampler_reset_d(NativeHandle resampler);
+        internal static partial void audiodsp_resampler_reset_d(NativeHandle resampler);
 
         [LibraryImport(Library)]
-        internal static partial nuint sigdsp_resampler_get_max_output_samples_d(NativeHandle resampler, nuint inputCount);
+        internal static partial nuint audiodsp_resampler_get_max_output_samples_d(NativeHandle resampler, nuint inputCount);
 
         [LibraryImport(Library)]
-        internal static partial double sigdsp_resampler_get_latency_samples_d(NativeHandle resampler);
+        internal static partial double audiodsp_resampler_get_latency_samples_d(NativeHandle resampler);
 
         [LibraryImport(Library)]
-        internal static partial Result sigdsp_resampler_process_d(NativeHandle resampler, double* input, nuint inputCount,
+        internal static partial Result audiodsp_resampler_process_d(NativeHandle resampler, double* input, nuint inputCount,
             double* output, nuint outputCapacity, nuint* produced);
     }
 

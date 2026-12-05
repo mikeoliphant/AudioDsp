@@ -20,7 +20,7 @@
 struct PFFFT_Setup;
 struct PFFFTD_Setup;
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 template <Sample T>

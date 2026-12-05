@@ -1,9 +1,9 @@
 using System.Numerics;
 
-namespace SigDsp
+namespace AudioDsp
 {
     /// <summary>
-    /// The resampler's filter (SigDsp/Resampler.h's ResamplerOptions)
+    /// The resampler's filter (AudioDsp/Resampler.h's ResamplerOptions)
     /// </summary>
     public readonly record struct ResamplerOptions(double TransitionBand, double AttenuationDb, bool MinimumPhase)
     {
@@ -20,7 +20,7 @@ namespace SigDsp
     }
 
     /// <summary>
-    /// Streaming sample-rate conversion of one channel by polyphase windowed-sinc filtering (SigDsp/Resampler.h): each
+    /// Streaming sample-rate conversion of one channel by polyphase windowed-sinc filtering (AudioDsp/Resampler.h): each
     /// Process() gives the output samples its input completes. T is float or double. Process() doesn't allocate; Init()
     /// does.
     /// </summary>
@@ -33,9 +33,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_resampler_create_f(), Native.sigdsp_resampler_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_resampler_create_f(), Native.audiodsp_resampler_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_resampler_create_d(), Native.sigdsp_resampler_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_resampler_create_d(), Native.audiodsp_resampler_destroy_d);
         }
 
         /// <summary>
@@ -49,10 +49,10 @@ namespace SigDsp
             int minimumPhase = options.MinimumPhase ? 1 : 0;
 
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_resampler_init_f(handle, inputRate, outputRate, (nuint)maxInputBlock, options.TransitionBand,
+                Native.Check(Native.audiodsp_resampler_init_f(handle, inputRate, outputRate, (nuint)maxInputBlock, options.TransitionBand,
                     options.AttenuationDb, minimumPhase));
             else
-                Native.Check(Native.sigdsp_resampler_init_d(handle, inputRate, outputRate, (nuint)maxInputBlock, options.TransitionBand,
+                Native.Check(Native.audiodsp_resampler_init_d(handle, inputRate, outputRate, (nuint)maxInputBlock, options.TransitionBand,
                     options.AttenuationDb, minimumPhase));
         }
 
@@ -62,9 +62,9 @@ namespace SigDsp
         public void Reset()
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_resampler_reset_f(handle);
+                Native.audiodsp_resampler_reset_f(handle);
             else
-                Native.sigdsp_resampler_reset_d(handle);
+                Native.audiodsp_resampler_reset_d(handle);
         }
 
         /// <summary>
@@ -73,9 +73,9 @@ namespace SigDsp
         public int GetMaxOutputSamples(int inputCount)
         {
             if (typeof(T) == typeof(float))
-                return (int)Native.sigdsp_resampler_get_max_output_samples_f(handle, (nuint)inputCount);
+                return (int)Native.audiodsp_resampler_get_max_output_samples_f(handle, (nuint)inputCount);
 
-            return (int)Native.sigdsp_resampler_get_max_output_samples_d(handle, (nuint)inputCount);
+            return (int)Native.audiodsp_resampler_get_max_output_samples_d(handle, (nuint)inputCount);
         }
 
         /// <summary>
@@ -84,9 +84,9 @@ namespace SigDsp
         public double GetLatencySamples()
         {
             if (typeof(T) == typeof(float))
-                return Native.sigdsp_resampler_get_latency_samples_f(handle);
+                return Native.audiodsp_resampler_get_latency_samples_f(handle);
 
-            return Native.sigdsp_resampler_get_latency_samples_d(handle);
+            return Native.audiodsp_resampler_get_latency_samples_d(handle);
         }
 
         /// <summary>
@@ -104,10 +104,10 @@ namespace SigDsp
             fixed (T* outputData = output)
             {
                 if (typeof(T) == typeof(float))
-                    Native.Check(Native.sigdsp_resampler_process_f(handle, (float*)inputData, (nuint)input.Length, (float*)outputData,
+                    Native.Check(Native.audiodsp_resampler_process_f(handle, (float*)inputData, (nuint)input.Length, (float*)outputData,
                         (nuint)output.Length, &produced));
                 else
-                    Native.Check(Native.sigdsp_resampler_process_d(handle, (double*)inputData, (nuint)input.Length, (double*)outputData,
+                    Native.Check(Native.audiodsp_resampler_process_d(handle, (double*)inputData, (nuint)input.Length, (double*)outputData,
                         (nuint)output.Length, &produced));
             }
 

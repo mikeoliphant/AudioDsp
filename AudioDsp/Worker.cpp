@@ -3,7 +3,7 @@
 
 #include "Worker.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 void Job::Run()

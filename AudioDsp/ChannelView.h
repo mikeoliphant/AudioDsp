@@ -7,7 +7,7 @@
 
 #include "Sample.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // Non-owning view of multichannel audio: an array of channel pointers (planar, as hosts deliver it) and a frame count.

@@ -1,6 +1,6 @@
 #pragma once
 
-// pffft's float and double APIs behind one template, for SigDsp's own .cpp files only: it includes pffft's headers,
+// pffft's float and double APIs behind one template, for AudioDsp's own .cpp files only: it includes pffft's headers,
 // which only the library's build can see.
 
 #include <memory>
@@ -10,7 +10,7 @@
 
 #include "../Sample.h"
 
-namespace SigDsp::Internal
+namespace AudioDsp::Internal
 {
 
 template <Sample T>

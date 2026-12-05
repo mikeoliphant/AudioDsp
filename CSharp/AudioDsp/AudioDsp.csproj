@@ -10,25 +10,25 @@
 
   <!-- The native C API (CAPI/), from the CMake build: build/bin/Release/ (preferred whatever this project's
        configuration: DSP code is slow in Debug), then build/bin/<Configuration>/, then build/bin/ (single-config
-       generators). Set SigDspNativeDir to use another build. -->
+       generators). Set AudioDspNativeDir to use another build. -->
   <PropertyGroup>
-    <SigDspBuildBin>$(MSBuildThisFileDirectory)../../build/bin/</SigDspBuildBin>
+    <AudioDspBuildBin>$(MSBuildThisFileDirectory)../../build/bin/</AudioDspBuildBin>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(SigDspNativeDir)' == '' And Exists('$(SigDspBuildBin)Release')">
-    <SigDspNativeDir>$(SigDspBuildBin)Release/</SigDspNativeDir>
+  <PropertyGroup Condition="'$(AudioDspNativeDir)' == '' And Exists('$(AudioDspBuildBin)Release')">
+    <AudioDspNativeDir>$(AudioDspBuildBin)Release/</AudioDspNativeDir>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(SigDspNativeDir)' == '' And Exists('$(SigDspBuildBin)$(Configuration)')">
-    <SigDspNativeDir>$(SigDspBuildBin)$(Configuration)/</SigDspNativeDir>
+  <PropertyGroup Condition="'$(AudioDspNativeDir)' == '' And Exists('$(AudioDspBuildBin)$(Configuration)')">
+    <AudioDspNativeDir>$(AudioDspBuildBin)$(Configuration)/</AudioDspNativeDir>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(SigDspNativeDir)' == ''">
-    <SigDspNativeDir>$(SigDspBuildBin)</SigDspNativeDir>
+  <PropertyGroup Condition="'$(AudioDspNativeDir)' == ''">
+    <AudioDspNativeDir>$(AudioDspBuildBin)</AudioDspNativeDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="$(SigDspNativeDir)sigdsp-capi*.dll;$(SigDspNativeDir)libsigdsp-capi*.so;$(SigDspNativeDir)libsigdsp-capi*.dylib"
+    <None Include="$(AudioDspNativeDir)audiodsp-capi*.dll;$(AudioDspNativeDir)libaudiodsp-capi*.so;$(AudioDspNativeDir)libaudiodsp-capi*.dylib"
           CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 

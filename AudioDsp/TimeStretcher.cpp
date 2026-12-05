@@ -3,7 +3,7 @@
 
 #include "TimeStretcher.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // A speed change bigger than this drops a pending lag search, as a pitch change does (PitchShifter's

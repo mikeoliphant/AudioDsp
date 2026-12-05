@@ -5,7 +5,7 @@
 #include <new>
 #include <vector>
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 // Alignment of buffers passed to SIMD code (RealFFT's included): 32 bytes, enough for AVX

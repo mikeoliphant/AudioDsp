@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 
-namespace SigDsp
+namespace AudioDsp
 {
     /// <summary>
     /// A candidate pitch from PitchDetector.DetectPeaks(): an autocorrelation peak
@@ -27,7 +27,7 @@ namespace SigDsp
     }
 
     /// <summary>
-    /// Monophonic pitch detector (SigDsp/PitchDetector.h): autocorrelation by FFT. T is float or double. Init()
+    /// Monophonic pitch detector (AudioDsp/PitchDetector.h): autocorrelation by FFT. T is float or double. Init()
     /// allocates; DetectPitch() and DetectPeaks() don't. DetectPitch() always finds a pitch, noise included, so callers
     /// gate it; DetectPeaks() gives every candidate, for callers that choose among them.
     /// </summary>
@@ -40,9 +40,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_pitchdetector_create_f(), Native.sigdsp_pitchdetector_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_pitchdetector_create_f(), Native.audiodsp_pitchdetector_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_pitchdetector_create_d(), Native.sigdsp_pitchdetector_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_pitchdetector_create_d(), Native.audiodsp_pitchdetector_destroy_d);
         }
 
         /// <summary>
@@ -54,9 +54,9 @@ namespace SigDsp
             ArgumentOutOfRangeException.ThrowIfNegative(windowSize);
 
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_pitchdetector_init_f(handle, sampleRate, (nuint)windowSize));
+                Native.Check(Native.audiodsp_pitchdetector_init_f(handle, sampleRate, (nuint)windowSize));
             else
-                Native.Check(Native.sigdsp_pitchdetector_init_d(handle, sampleRate, (nuint)windowSize));
+                Native.Check(Native.audiodsp_pitchdetector_init_d(handle, sampleRate, (nuint)windowSize));
         }
 
         public int WindowSize
@@ -64,9 +64,9 @@ namespace SigDsp
             get
             {
                 if (typeof(T) == typeof(float))
-                    return (int)Native.sigdsp_pitchdetector_get_window_size_f(handle);
+                    return (int)Native.audiodsp_pitchdetector_get_window_size_f(handle);
 
-                return (int)Native.sigdsp_pitchdetector_get_window_size_d(handle);
+                return (int)Native.audiodsp_pitchdetector_get_window_size_d(handle);
             }
         }
 
@@ -82,13 +82,13 @@ namespace SigDsp
             {
                 if (typeof(T) == typeof(float))
                 {
-                    float pitch = Native.sigdsp_pitchdetector_detect_pitch_f(handle, (float*)data, (nuint)window.Length);
+                    float pitch = Native.audiodsp_pitchdetector_detect_pitch_f(handle, (float*)data, (nuint)window.Length);
 
                     return *(T*)&pitch;
                 }
                 else
                 {
-                    double pitch = Native.sigdsp_pitchdetector_detect_pitch_d(handle, (double*)data, (nuint)window.Length);
+                    double pitch = Native.audiodsp_pitchdetector_detect_pitch_d(handle, (double*)data, (nuint)window.Length);
 
                     return *(T*)&pitch;
                 }
@@ -110,12 +110,12 @@ namespace SigDsp
             {
                 if (typeof(T) == typeof(float))
                 {
-                    return (int)Native.sigdsp_pitchdetector_detect_peaks_f(handle, (float*)data, (nuint)window.Length,
+                    return (int)Native.audiodsp_pitchdetector_detect_peaks_f(handle, (float*)data, (nuint)window.Length,
                         (PitchPeak<float>*)peakData, (nuint)peaks.Length, *(float*)&minCorrelation, minFrequency);
                 }
                 else
                 {
-                    return (int)Native.sigdsp_pitchdetector_detect_peaks_d(handle, (double*)data, (nuint)window.Length,
+                    return (int)Native.audiodsp_pitchdetector_detect_peaks_d(handle, (double*)data, (nuint)window.Length,
                         (PitchPeak<double>*)peakData, (nuint)peaks.Length, *(double*)&minCorrelation, minFrequency);
                 }
             }

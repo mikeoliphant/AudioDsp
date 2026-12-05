@@ -1,6 +1,6 @@
 #pragma once
 
-// SIMD for SigDsp's own .cpp files, where compilers don't vectorize a loop themselves (MSVC doesn't vectorize
+// SIMD for AudioDsp's own .cpp files, where compilers don't vectorize a loop themselves (MSVC doesn't vectorize
 // floating-point sums, even split into lanes). AVX2 with FMA on x86 when built for it (/arch:AVX2,
 // -march=x86-64-v3: the C API's second x64 build), else SSE2 (always there on x64); NEON on Arm (doubles only on
 // 64-bit Arm); plain lanes elsewhere. FMA rounds once where SSE2 rounds twice, so the AVX2 build's sums differ from
@@ -9,20 +9,20 @@
 #include <cstddef>
 
 #if defined(__AVX2__)
-#define SIGDSP_SIMD_AVX2 1
+#define AUDIODSP_SIMD_AVX2 1
 #include <immintrin.h>
 #elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && (_M_IX86_FP >= 2))
-#define SIGDSP_SIMD_SSE2 1
+#define AUDIODSP_SIMD_SSE2 1
 #include <emmintrin.h>
 #elif defined(__ARM_NEON) || defined(_M_ARM64)
-#define SIGDSP_SIMD_NEON 1
+#define AUDIODSP_SIMD_NEON 1
 #include <arm_neon.h>
 #if defined(__aarch64__) || defined(_M_ARM64)
-#define SIGDSP_SIMD_NEON_DOUBLE 1
+#define AUDIODSP_SIMD_NEON_DOUBLE 1
 #endif
 #endif
 
-namespace SigDsp::Internal
+namespace AudioDsp::Internal
 {
 
 // The number of values DotProduct() takes at a time: fastest with counts a multiple of it (the rest go one by one)
@@ -37,7 +37,7 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 	for (size_t i = blocks; i < count; i++)
 		tail += a[i] * b[i];
 
-#if defined(SIGDSP_SIMD_AVX2)
+#if defined(AUDIODSP_SIMD_AVX2)
 	__m256 sum0 = _mm256_setzero_ps();
 	__m256 sum1 = _mm256_setzero_ps();
 	__m256 sum2 = _mm256_setzero_ps();
@@ -65,7 +65,7 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 	_mm_storeu_ps(lanes, _mm_add_ps(_mm256_castps256_ps128(sum), _mm256_extractf128_ps(sum, 1)));
 
 	return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) + tail;
-#elif defined(SIGDSP_SIMD_SSE2)
+#elif defined(AUDIODSP_SIMD_SSE2)
 	__m128 sum0 = _mm_setzero_ps();
 	__m128 sum1 = _mm_setzero_ps();
 	__m128 sum2 = _mm_setzero_ps();
@@ -84,7 +84,7 @@ inline float DotProduct(const float* a, const float* b, size_t count)
 	_mm_storeu_ps(lanes, _mm_add_ps(_mm_add_ps(sum0, sum1), _mm_add_ps(sum2, sum3)));
 
 	return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) + tail;
-#elif defined(SIGDSP_SIMD_NEON)
+#elif defined(AUDIODSP_SIMD_NEON)
 	float32x4_t sum0 = vdupq_n_f32(0);
 	float32x4_t sum1 = vdupq_n_f32(0);
 	float32x4_t sum2 = vdupq_n_f32(0);
@@ -124,7 +124,7 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 	for (size_t i = blocks; i < count; i++)
 		tail += a[i] * b[i];
 
-#if defined(SIGDSP_SIMD_AVX2)
+#if defined(AUDIODSP_SIMD_AVX2)
 	__m256d sum0 = _mm256_setzero_pd();
 	__m256d sum1 = _mm256_setzero_pd();
 	__m256d sum2 = _mm256_setzero_pd();
@@ -144,7 +144,7 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 	_mm_storeu_pd(lanes, _mm_add_pd(_mm256_castpd256_pd128(sum), _mm256_extractf128_pd(sum, 1)));
 
 	return (lanes[0] + lanes[1]) + tail;
-#elif defined(SIGDSP_SIMD_SSE2)
+#elif defined(AUDIODSP_SIMD_SSE2)
 	__m128d sum0 = _mm_setzero_pd();
 	__m128d sum1 = _mm_setzero_pd();
 	__m128d sum2 = _mm_setzero_pd();
@@ -163,7 +163,7 @@ inline double DotProduct(const double* a, const double* b, size_t count)
 	_mm_storeu_pd(lanes, _mm_add_pd(_mm_add_pd(sum0, sum1), _mm_add_pd(sum2, sum3)));
 
 	return (lanes[0] + lanes[1]) + tail;
-#elif defined(SIGDSP_SIMD_NEON_DOUBLE)
+#elif defined(AUDIODSP_SIMD_NEON_DOUBLE)
 	float64x2_t sum0 = vdupq_n_f64(0);
 	float64x2_t sum1 = vdupq_n_f64(0);
 	float64x2_t sum2 = vdupq_n_f64(0);

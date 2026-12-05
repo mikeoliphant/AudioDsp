@@ -7,14 +7,14 @@
 // takes it back and runs it on the audio thread itself (if it is already running, the owner waits for it). A slow or
 // stalled scheduler costs audio-thread CPU, never audio.
 //
-// SigDsp::Worker is the library's scheduler (a thread). Implement JobScheduler to run jobs your own way, for example
+// AudioDsp::Worker is the library's scheduler (a thread). Implement JobScheduler to run jobs your own way, for example
 // spread across cores by a host's own thread management.
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 class JobScheduler;

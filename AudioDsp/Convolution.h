@@ -2,10 +2,10 @@
 
 // Zero-latency convolution with an impulse response of any length.
 //
-//   SigDsp::Convolver<float> convolver;
+//   AudioDsp::Convolver<float> convolver;
 //
 //   convolver.SetImpulse(impulse);                          // allocates: not on the audio thread
-//   convolver.SetScheduler(SigDsp::Worker::GetShared());    // optional: long responses' later stages on a thread
+//   convolver.SetScheduler(AudioDsp::Worker::GetShared());    // optional: long responses' later stages on a thread
 //   ...
 //   convolver.Process(input, output);                       // audio thread
 //
@@ -28,7 +28,7 @@
 #include "Sample.h"
 #include "Job.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 struct ConvolutionOptions

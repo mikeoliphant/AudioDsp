@@ -1,9 +1,9 @@
-SigDsp third-party notices
+AudioDsp third-party notices
 
 Kept by hand: when code is derived from or added from another project, add its notice here.
 
 ===============================================================================
-Pitch shifter (SigDsp/PitchShifter.cpp, also TimeStretcher's engine; derived from TONE3000's PitchShift.cpp)
+Pitch shifter (AudioDsp/PitchShifter.cpp, also TimeStretcher's engine; derived from TONE3000's PitchShift.cpp)
 https://github.com/tone-3000/tone3000-plugin
 ===============================================================================
 
@@ -30,7 +30,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===============================================================================
-pffft (deps/pffft, copied from v1.3.2; used by SigDsp/RealFFT.cpp)
+pffft (deps/pffft, copied from v1.3.2; used by AudioDsp/RealFFT.cpp)
 https://github.com/marton78/pffft
 ===============================================================================
 

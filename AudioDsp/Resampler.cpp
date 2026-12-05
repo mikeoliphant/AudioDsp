@@ -11,7 +11,7 @@
 #include "RealFFT.h"
 #include "Internal/Simd.h"
 
-namespace SigDsp
+namespace AudioDsp
 {
 
 namespace Internal

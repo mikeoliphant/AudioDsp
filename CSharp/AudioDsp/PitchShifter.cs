@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace SigDsp
+namespace AudioDsp
 {
     /// <summary>
     /// The delay buffer the pitch shifter's read tap drifts across: the lowest note it holds a full period of, against
@@ -15,7 +15,7 @@ namespace SigDsp
     }
 
     /// <summary>
-    /// Polyphonic pitch shifter (SigDsp/PitchShifter.h): a correlation-spliced delay line, for mono or stereo. T is
+    /// Polyphonic pitch shifter (AudioDsp/PitchShifter.h): a correlation-spliced delay line, for mono or stereo. T is
     /// float or double. Process() doesn't allocate; all calls are for the audio thread, Init() included.
     /// </summary>
     public unsafe class PitchShifter<T> : IDisposable where T : unmanaged, IFloatingPointIeee754<T>
@@ -32,9 +32,9 @@ namespace SigDsp
             Native.CheckSampleType<T>();
 
             if (typeof(T) == typeof(float))
-                handle = Native.Wrap(Native.sigdsp_pitchshifter_create_f(), Native.sigdsp_pitchshifter_destroy_f);
+                handle = Native.Wrap(Native.audiodsp_pitchshifter_create_f(), Native.audiodsp_pitchshifter_destroy_f);
             else
-                handle = Native.Wrap(Native.sigdsp_pitchshifter_create_d(), Native.sigdsp_pitchshifter_destroy_d);
+                handle = Native.Wrap(Native.audiodsp_pitchshifter_create_d(), Native.audiodsp_pitchshifter_destroy_d);
         }
 
         /// <summary>
@@ -43,9 +43,9 @@ namespace SigDsp
         public void Init(double sampleRate)
         {
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_pitchshifter_init_f(handle, sampleRate));
+                Native.Check(Native.audiodsp_pitchshifter_init_f(handle, sampleRate));
             else
-                Native.Check(Native.sigdsp_pitchshifter_init_d(handle, sampleRate));
+                Native.Check(Native.audiodsp_pitchshifter_init_d(handle, sampleRate));
         }
 
         /// <summary>
@@ -54,9 +54,9 @@ namespace SigDsp
         public void Reset()
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_pitchshifter_reset_f(handle);
+                Native.audiodsp_pitchshifter_reset_f(handle);
             else
-                Native.sigdsp_pitchshifter_reset_d(handle);
+                Native.audiodsp_pitchshifter_reset_d(handle);
         }
 
         /// <summary>
@@ -65,17 +65,17 @@ namespace SigDsp
         public void SetSemitones(float semitones)
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_pitchshifter_set_semitones_f(handle, semitones);
+                Native.audiodsp_pitchshifter_set_semitones_f(handle, semitones);
             else
-                Native.sigdsp_pitchshifter_set_semitones_d(handle, semitones);
+                Native.audiodsp_pitchshifter_set_semitones_d(handle, semitones);
         }
 
         public void SetWindow(PitchShifterWindow window)
         {
             if (typeof(T) == typeof(float))
-                Native.Check(Native.sigdsp_pitchshifter_set_window_f(handle, (int)window));
+                Native.Check(Native.audiodsp_pitchshifter_set_window_f(handle, (int)window));
             else
-                Native.Check(Native.sigdsp_pitchshifter_set_window_d(handle, (int)window));
+                Native.Check(Native.audiodsp_pitchshifter_set_window_d(handle, (int)window));
         }
 
         /// <summary>
@@ -84,9 +84,9 @@ namespace SigDsp
         public void SetMix(float mix)
         {
             if (typeof(T) == typeof(float))
-                Native.sigdsp_pitchshifter_set_mix_f(handle, mix);
+                Native.audiodsp_pitchshifter_set_mix_f(handle, mix);
             else
-                Native.sigdsp_pitchshifter_set_mix_d(handle, mix);
+                Native.audiodsp_pitchshifter_set_mix_d(handle, mix);
         }
 
         /// <summary>
@@ -95,9 +95,9 @@ namespace SigDsp
         public int GetLatencySamples()
         {
             if (typeof(T) == typeof(float))
-                return (int)Native.sigdsp_pitchshifter_get_latency_samples_f(handle);
+                return (int)Native.audiodsp_pitchshifter_get_latency_samples_f(handle);
 
-            return (int)Native.sigdsp_pitchshifter_get_latency_samples_d(handle);
+            return (int)Native.audiodsp_pitchshifter_get_latency_samples_d(handle);
         }
 
         /// <summary>
@@ -147,9 +147,9 @@ namespace SigDsp
                 return;
 
             if (typeof(T) == typeof(float))
-                Native.sigdsp_pitchshifter_process_f(handle, (float**)inputs, (float**)outputs, (nuint)numChannels, (nuint)numFrames);
+                Native.audiodsp_pitchshifter_process_f(handle, (float**)inputs, (float**)outputs, (nuint)numChannels, (nuint)numFrames);
             else
-                Native.sigdsp_pitchshifter_process_d(handle, (double**)inputs, (double**)outputs, (nuint)numChannels, (nuint)numFrames);
+                Native.audiodsp_pitchshifter_process_d(handle, (double**)inputs, (double**)outputs, (nuint)numChannels, (nuint)numFrames);
         }
 
         public void Dispose()
