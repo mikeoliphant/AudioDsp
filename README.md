@@ -27,7 +27,7 @@ A library of C++20 DSP classes, including FFT, convolution, impulse response, re
   partition spectra are a `ConvolutionKernel<T>`, which channels can share and a loader thread can build.
   Long responses' later stages run on the audio thread in small steps by default; for long reverbs, especially on
   machines with weak cores, hand them to a background thread with
-  `SetScheduler(AudioDsp::Worker::GetShared())`. Output is the same either way, bit for bit.
+  `SetScheduler(AudioDsp::Worker::GetShared())`. Output is the same either way.
 - **`AudioDsp::Resample<T>()`, `AudioDsp::Resampler<T>`, `AudioDsp::RateAdapter<T>`** (`AudioDsp/Resampler.h`): sample-rate
   conversion by polyphase windowed sinc, exact rational ratios. `Resample()` converts a whole signal (a file being
   loaded; linear phase, delay compensated). `Resampler` streams in real time (no allocation in `Process()`, a varying
