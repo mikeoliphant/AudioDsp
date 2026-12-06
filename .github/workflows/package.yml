@@ -1,0 +1,289 @@
+# Builds AudioDsp's NuGet package, called by the Build and Release workflows. The C API's native libraries are built
+# with CMake on each platform's own runner, then packed with the C# wrapper into one package, which is tried on every
+# platform as a consumer would use it.
+#
+# The package (AudioDsp.<version>.nupkg, and its symbols, .snupkg):
+#   lib/net10.0/                  AudioDsp.dll and its doc comments
+#   runtimes/win-x64/native/      audiodsp-capi.dll (SSE2) and audiodsp-capi-avx2.dll (AVX2 and FMA)
+#   runtimes/linux-x64/native/    libaudiodsp-capi.so and libaudiodsp-capi-avx2.so
+#   runtimes/linux-arm64/native/  libaudiodsp-capi.so (NEON)
+#   README.md, LICENSE, THIRD-PARTY-NOTICES.txt
+#
+# The artifact: nuget-package, the two files. The version is <Version> in CSharp/AudioDsp/AudioDsp.csproj (CMake reads
+# it too).
+name: Package
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to build (default: the workflow's)"
+        type: string
+        required: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # The C API on each platform, checked and uploaded as native-<rid> (laid out as the package's runtimes/ folder)
+  native:
+    name: Native (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+            libs: audiodsp-capi.dll audiodsp-capi-avx2.dll
+          # Linux on Ubuntu 22.04: the libraries then need glibc 2.35 or newer (glibc is backward compatible only)
+          - rid: linux-x64
+            os: ubuntu-22.04
+            libs: libaudiodsp-capi.so libaudiodsp-capi-avx2.so
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
+            libs: libaudiodsp-capi.so
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+      LIBS: ${{ matrix.libs }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+
+    - name: Build
+      run: |
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        cmake --build build --config Release --parallel
+
+    - name: Stage
+      # Visual Studio (multi-config) puts them in bin/Release/, Linux's single-config build in bin/
+      run: |
+        dir=build/bin
+        if [ -d build/bin/Release ]; then dir=build/bin/Release; fi
+
+        mkdir -p "stage/$RID/native"
+        for f in $LIBS; do
+          cp "$dir/$f" "stage/$RID/native/" || { echo "missing $f"; ls "$dir"; exit 1; }
+        done
+
+        ls -l "stage/$RID/native"
+
+    - name: Linux binary check
+      if: runner.os == 'Linux'
+      # The libraries export only the C API (audiodsp-capi.map), don't depend on a dynamic libstdc++/libgcc_s (linked
+      # statically), and need at most glibc 2.35
+      run: |
+        cd "stage/$RID/native"
+        for f in $LIBS; do
+          others=$(nm -D --defined-only "$f" | awk '{print $3}' | grep -v '^audiodsp_' || true)
+          if [ -n "$others" ]; then echo "$f exports more than the C API: $others"; exit 1; fi
+
+          if objdump -p "$f" | grep -E 'NEEDED.*(libstdc\+\+|libgcc_s)'; then echo "$f: dynamic C++ runtime"; exit 1; fi
+
+          max=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          if [ "$(printf '%s\n' "$max" 2.35 | sort -V | tail -1)" != "2.35" ]; then echo "$f needs glibc $max (> 2.35)"; exit 1; fi
+
+          echo "$f: ok ($(nm -D --defined-only "$f" | grep -c ' audiodsp_') exports; glibc >= $max)"
+        done
+
+    - name: Windows binary check
+      if: runner.os == 'Windows'
+      # No Visual C++ runtime DLLs (the static runtime is linked in): the libraries load without the redistributable
+      run: |
+        dumpbin=$(find "/c/Program Files/Microsoft Visual Studio" -name dumpbin.exe -path '*Hostx64/x64/*' | head -1)
+        cd "stage/$RID/native"
+        for f in $LIBS; do
+          # The dependencies are the indented lines (the header names the file itself)
+          deps=$("$dumpbin" -nologo -dependents "$f" | tr -d '\r' | grep -E '^ +[^ ]+\.dll$' | tr -d ' ' || true)
+          if echo "$deps" | grep -iE 'vcruntime|msvcp|ucrtbase|api-ms-win-crt'; then echo "$f needs the C++ runtime"; exit 1; fi
+          echo "$f: ok (depends on $(echo $deps))"
+        done
+
+    - name: Upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: native-${{ matrix.rid }}
+        path: stage/
+        if-no-files-found: error
+
+  pack:
+    name: Pack
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Download the native libraries
+      uses: actions/download-artifact@v8
+      with:
+        pattern: native-*
+        path: CSharp/AudioDsp/bin/runtimes
+        merge-multiple: true
+
+    - name: Pack
+      run: dotnet pack CSharp/AudioDsp/AudioDsp.csproj -c Release -o packages
+
+    - name: The package has every platform
+      run: |
+        listing=$(unzip -l packages/AudioDsp.*[0-9].nupkg)
+        for f in lib/net10.0/AudioDsp.dll lib/net10.0/AudioDsp.xml LICENSE THIRD-PARTY-NOTICES.txt README.md \
+                 runtimes/win-x64/native/audiodsp-capi.dll runtimes/win-x64/native/audiodsp-capi-avx2.dll \
+                 runtimes/linux-x64/native/libaudiodsp-capi.so runtimes/linux-x64/native/libaudiodsp-capi-avx2.so \
+                 runtimes/linux-arm64/native/libaudiodsp-capi.so; do
+          echo "$listing" | grep -q " $f$" || { echo "missing $f"; echo "$listing"; exit 1; }
+        done
+        echo "all platforms present"
+
+    - name: Upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: nuget-package
+        path: packages/
+        if-no-files-found: error
+
+  # The package as a consumer uses it, on each platform: a program that references it detects a 440 Hz tone, with the
+  # build the CPU calls for and with the baseline one, run from its build output and from a platform-specific publish
+  smoke:
+    name: Try the package (${{ matrix.rid }})
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-22.04
+          - rid: linux-arm64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      RID: ${{ matrix.rid }}
+
+    steps:
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Download the package
+      uses: actions/download-artifact@v8
+      with:
+        name: nuget-package
+        path: packages
+
+    - name: Try it
+      run: |
+        version=$(ls packages/AudioDsp.*.snupkg | sed 's:.*/AudioDsp\.\(.*\)\.snupkg:\1:')
+        feed=$PWD/packages
+        if [ "$RUNNER_OS" = "Windows" ]; then feed=$(cygpath -m "$feed"); fi
+
+        mkdir smoke
+        cd smoke
+
+        cat > Smoke.csproj <<EOF
+        <Project Sdk="Microsoft.NET.Sdk">
+          <PropertyGroup>
+            <OutputType>Exe</OutputType>
+            <TargetFramework>net10.0</TargetFramework>
+            <Nullable>enable</Nullable>
+            <ImplicitUsings>enable</ImplicitUsings>
+          </PropertyGroup>
+          <ItemGroup>
+            <PackageReference Include="AudioDsp" Version="$version" />
+          </ItemGroup>
+        </Project>
+        EOF
+
+        # The package from here only (a test package's version must not come from anywhere else)
+        cat > nuget.config <<EOF
+        <?xml version="1.0" encoding="utf-8"?>
+        <configuration>
+          <packageSources>
+            <clear />
+            <add key="local" value="$feed" />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+          </packageSources>
+          <packageSourceMapping>
+            <packageSource key="local">
+              <package pattern="AudioDsp" />
+            </packageSource>
+            <packageSource key="nuget.org">
+              <package pattern="*" />
+            </packageSource>
+          </packageSourceMapping>
+        </configuration>
+        EOF
+
+        cat > Program.cs <<'EOF'
+        using System.Runtime.InteropServices;
+        using System.Runtime.Intrinsics.X86;
+        using AudioDsp;
+
+        const double rate = 48000;
+        const int windowSize = 4096;
+
+        float[] window = new float[windowSize];
+
+        for (int i = 0; i < windowSize; i++)
+            window[i] = (float)Math.Sin(2 * Math.PI * 440 * i / rate);
+
+        using var detector = new PitchDetector<float>();
+
+        detector.Init(rate, windowSize);
+
+        float pitch = detector.DetectPitch(window);
+
+        Console.WriteLine($"AudioDsp {AudioDspLibrary.Version}, {AudioDspLibrary.LoadedLibrary} ({AudioDspLibrary.InstructionSet}): {pitch:F2} Hz");
+
+        // The build the wrapper should have chosen
+        bool forced = Environment.GetEnvironmentVariable(AudioDspLibrary.ForceBaselineVariable) == "1";
+        bool avx2 = !forced && (RuntimeInformation.ProcessArchitecture == Architecture.X64) && Avx2.IsSupported && Fma.IsSupported;
+        string expected = avx2 ? AudioDspLibrary.Avx2Name : AudioDspLibrary.BaselineName;
+
+        if (AudioDspLibrary.LoadedLibrary != expected)
+        {
+            Console.WriteLine($"expected {expected}");
+
+            return 1;
+        }
+
+        if (Math.Abs(pitch - 440) > 1)
+        {
+            Console.WriteLine("expected 440 Hz");
+
+            return 1;
+        }
+
+        return 0;
+        EOF
+
+        dotnet build -c Release
+        dotnet bin/Release/net10.0/Smoke.dll
+        AUDIODSP_FORCE_BASELINE=1 dotnet bin/Release/net10.0/Smoke.dll
+
+        # A platform-specific publish copies the native libraries next to the program instead
+        dotnet publish -c Release -r "$RID" --self-contained false -o publish
+        dotnet publish/Smoke.dll

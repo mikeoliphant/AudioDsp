@@ -70,7 +70,9 @@ Third-party code is copied into `deps/` (each folder's README says from where) a
 
 Built on its own, the project also builds the C API (`CAPI/AudioDspCAPI.h`, option `AUDIODSP_BUILD_CAPI`; off when another
 project includes AudioDsp) as shared libraries in `build/bin/` (`build/bin/Release/` with Visual Studio): `audiodsp-capi`,
-and on x64 a second build for CPUs with AVX2 and FMA, `audiodsp-capi-avx2`.
+and on x64 a second build for CPUs with AVX2 and FMA, `audiodsp-capi-avx2`. They link the C++ runtime statically (the
+static MSVC runtime on Windows, libstdc++ on Linux), so they need neither the Visual C++ redistributable nor a recent
+libstdc++.
 
 The C API libraries export the `audiodsp_` functions and nothing else, and AudioDsp's static libraries are built with hidden
 symbols, so a plugin or library built with AudioDsp doesn't export it either. Code that exports more can clash with
@@ -85,8 +87,18 @@ The C# wrapper (`CSharp/AudioDsp`, .NET 10) wraps the C API. Its classes are gen
 are (`PitchShifter<float>`, `PitchDetector<double>`), and pass spans straight through without copying. At the first
 call it loads `audiodsp-capi-avx2` if the CPU has AVX2 and FMA, `audiodsp-capi` otherwise (`AudioDspLibrary` says which; set
 `AudioDspLibrary.ForceBaseline`, or the environment variable `AUDIODSP_FORCE_BASELINE=1`, to load the baseline build). The
-two builds' results differ in the last bits (FMA rounds once). Build the C++ project first: the C# project copies the
-native libraries from `build/bin/` (or from `AudioDspNativeDir`).
+two builds' results differ in the last bits (FMA rounds once).
+
+From NuGet, reference the `AudioDsp` package: it carries the native libraries for Windows x64, Linux x64 and Linux arm64
+(glibc 2.35 or newer), and .NET picks the platform's. To build from source instead (a project reference to
+`CSharp/AudioDsp/AudioDsp.csproj`), build the C++ project first: the C# project copies the native libraries from
+`build/bin/` (or from `AudioDspNativeDir`).
+
+AudioDsp has one version, `<Version>` in `CSharp/AudioDsp/AudioDsp.csproj`: the package's, and the one the C API
+reports (`audiodsp_get_version`; CMake reads it from there). CI (`.github/workflows`) builds the native libraries on
+each platform, packs them with the wrapper, and tries the package on each platform. To release, set the version, commit
+it, and run the Release workflow: it makes a draft GitHub release `v<version>` with the package and its symbols. Push
+them to nuget.org from there (`dotnet nuget push AudioDsp.<version>.nupkg`).
 
 ## License
 

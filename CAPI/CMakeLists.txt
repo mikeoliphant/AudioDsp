@@ -4,7 +4,7 @@ function(audiodsp_add_capi name library)
 	add_library(${name} SHARED AudioDspCAPI.cpp AudioDspCAPI.h)
 
 	target_link_libraries(${name} PRIVATE ${library})
-	target_compile_definitions(${name} PRIVATE AUDIODSP_CAPI_EXPORTS AUDIODSP_VERSION="${PROJECT_VERSION}")
+	target_compile_definitions(${name} PRIVATE AUDIODSP_CAPI_EXPORTS AUDIODSP_VERSION="${AUDIODSP_VERSION}")
 	target_include_directories(${name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 	set_target_properties(${name} PROPERTIES
@@ -14,11 +14,12 @@ function(audiodsp_add_capi name library)
 		LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 	# Linux: export the audiodsp_ functions and nothing else (audiodsp-capi.map), not even the standard library's template
-	# instances hidden visibility leaves out. Windows exports only what's marked AUDIODSP_CAPI.
+	# instances hidden visibility leaves out. Windows exports only what's marked AUDIODSP_CAPI. The C++ runtime is linked
+	# in (on Windows, the static MSVC runtime: the root CMakeLists), so the library needs only glibc.
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		set(map ${CMAKE_CURRENT_SOURCE_DIR}/audiodsp-capi.map)
 
-		target_link_options(${name} PRIVATE "LINKER:--version-script=${map}")
+		target_link_options(${name} PRIVATE "LINKER:--version-script=${map}" -static-libstdc++ -static-libgcc)
 		set_property(TARGET ${name} APPEND PROPERTY LINK_DEPENDS ${map})
 	endif()
 endfunction()

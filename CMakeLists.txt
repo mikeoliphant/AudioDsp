@@ -1,6 +1,16 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.15)
 
-project(AudioDsp VERSION 0.1.0 LANGUAGES C CXX)
+# One version for the library, the C API and the NuGet package: <Version> in the C# project (0.1.0, or 0.1.0-preview.1).
+# CMake's project version takes the numbers; AUDIODSP_VERSION, which the C API reports, the whole of it.
+file(READ ${CMAKE_CURRENT_SOURCE_DIR}/CSharp/AudioDsp/AudioDsp.csproj AUDIODSP_CSPROJ)
+string(REGEX MATCH "<Version>([^<]+)</Version>" AUDIODSP_VERSION_MATCH "${AUDIODSP_CSPROJ}")
+set(AUDIODSP_VERSION ${CMAKE_MATCH_1})
+
+if(NOT AUDIODSP_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
+	message(FATAL_ERROR "No <Version> like 0.1.0 in CSharp/AudioDsp/AudioDsp.csproj")
+endif()
+
+project(AudioDsp VERSION ${CMAKE_MATCH_1} LANGUAGES C CXX)
 
 # The C API (CAPI/) for C# and other languages: shared libraries, one per instruction set on x64. On by default when
 # AudioDsp is built on its own, off when another project includes it.
@@ -11,6 +21,13 @@ else()
 endif()
 
 option(AUDIODSP_BUILD_CAPI "Build the C API shared libraries" ${AUDIODSP_TOP_LEVEL})
+
+# Built on its own (the C API for C#, the NuGet package): the static MSVC runtime, so the DLLs don't need the Visual C++
+# redistributable (on Linux, CAPI/ links libstdc++ statically). Not when another project includes AudioDsp: its static
+# libraries must match that project's runtime.
+if(AUDIODSP_TOP_LEVEL)
+	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 # x64 gets a second build for AVX2 and FMA (x86-64-v3), chosen at run time by the C# wrapper
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$")
