@@ -1,6 +1,6 @@
 # AudioDsp
 
-A library of C++20 DSP classes, including FFT, convolution, impulse response, resampling, and pitch detection/shifting
+A library of C++20 DSP classes, including FFT, convolution, impulse response, resampling, and pitch detection/shifting.
 
 ## Conventions
 
