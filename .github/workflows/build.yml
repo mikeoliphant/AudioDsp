@@ -1,5 +1,6 @@
-# Builds AudioDsp's NuGet package (the C API for Windows x64, Linux x64, Linux arm64 and macOS arm64, with the C#
-# wrapper) and tries it on each platform; the package is attached to the run as an artifact. See package.yml.
+# Builds the C API for Windows x64, Linux x64, Linux arm64 and macOS arm64, checks the binaries and tests them through
+# the C# wrapper on each platform: package.yml's native job. The NuGet package is built and tried by the Release
+# workflow, or by running Package by hand.
 name: Build
 
 on:
@@ -19,3 +20,5 @@ concurrency:
 jobs:
   package:
     uses: ./.github/workflows/package.yml
+    with:
+      build_only: true
