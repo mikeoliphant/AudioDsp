@@ -97,10 +97,7 @@ From NuGet, reference the `AudioDsp` package: it carries the native libraries fo
 `build/bin/` (or from `AudioDspNativeDir`).
 
 AudioDsp has one version, `<Version>` in `CSharp/AudioDsp/AudioDsp.csproj`: the package's, and the one the C API
-reports (`audiodsp_get_version`; CMake reads it from there). CI (`.github/workflows`) builds the native libraries on
-each platform, packs them with the wrapper, and tries the package on each platform. To release, set the version, commit
-it, and run the Release workflow: it makes a draft GitHub release `v<version>` with the package and its symbols. Push
-them to nuget.org from there (`dotnet nuget push AudioDsp.<version>.nupkg`).
+reports (`audiodsp_get_version`; CMake reads it from there).
 
 ## License
 

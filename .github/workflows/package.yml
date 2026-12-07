@@ -1,11 +1,7 @@
 # Builds AudioDsp's NuGet package, called by the Release workflow, or by hand (Actions > Package > Run workflow) to try
-# the packaging without a release. The C API's native libraries are built with CMake on each platform's own runner and
-# tested there (CSharp/AudioDsp.SmokeTest), then packed with the C# wrapper into one package, which is tried on every
-# platform as a consumer would use it.
-#
-# The Build workflow calls it with build_only: the native builds, their checks and tests, no package. Packing and trying
-# the package take a second round of runners (macOS ones can take many minutes to get), for packaging that rarely
-# changes; the release tries it before it tags anything.
+# the packaging without a release. The Build workflow builds and tests the C API's native libraries on every platform
+# (macOS included); they're packed with the C# wrapper into one package, which is tried on every platform as a consumer
+# would use it.
 #
 # The package (AudioDsp.<version>.nupkg, and its symbols, .snupkg):
 #   lib/net10.0/                  AudioDsp.dll and its doc comments
@@ -27,151 +23,22 @@ on:
         description: "The commit to build (default: the workflow's)"
         type: string
         required: false
-      build_only:
-        description: "Build and test the native libraries only: no package"
-        type: boolean
-        default: false
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # The C API on each platform, checked and uploaded as native-<rid> (laid out as the package's runtimes/ folder)
-  native:
-    name: Native (${{ matrix.rid }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            os: windows-latest
-            libs: audiodsp-capi.dll audiodsp-capi-avx2.dll
-          # Linux on Ubuntu 22.04: the libraries then need glibc 2.35 or newer (glibc is backward compatible only)
-          - rid: linux-x64
-            os: ubuntu-22.04
-            libs: libaudiodsp-capi.so libaudiodsp-capi-avx2.so
-          - rid: linux-arm64
-            os: ubuntu-22.04-arm
-            libs: libaudiodsp-capi.so
-          # Apple silicon only. The oldest macOS the library runs on is set by CMake (CMAKE_OSX_DEPLOYMENT_TARGET), not
-          # by the runner's version
-          - rid: osx-arm64
-            os: macos-latest
-            libs: libaudiodsp-capi.dylib
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      RID: ${{ matrix.rid }}
-      LIBS: ${{ matrix.libs }}
+  # The native libraries on every platform, macOS included, built and tested (build.yml)
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ inputs.ref }}
+      macos: true
 
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-      with:
-        ref: ${{ inputs.ref }}
-
-    - name: Build
-      run: |
-        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-        cmake --build build --config Release --parallel
-
-    - name: Stage
-      # Visual Studio (multi-config) puts them in bin/Release/, Linux's single-config build in bin/
-      run: |
-        dir=build/bin
-        if [ -d build/bin/Release ]; then dir=build/bin/Release; fi
-
-        mkdir -p "stage/$RID/native"
-        for f in $LIBS; do
-          cp "$dir/$f" "stage/$RID/native/" || { echo "missing $f"; ls "$dir"; exit 1; }
-        done
-
-        ls -l "stage/$RID/native"
-
-    - name: Linux binary check
-      if: runner.os == 'Linux'
-      # The libraries export only the C API (audiodsp-capi.map), don't depend on a dynamic libstdc++/libgcc_s (linked
-      # statically), and need at most glibc 2.35
-      run: |
-        cd "stage/$RID/native"
-        for f in $LIBS; do
-          others=$(nm -D --defined-only "$f" | awk '{print $3}' | grep -v '^audiodsp_' || true)
-          if [ -n "$others" ]; then echo "$f exports more than the C API: $others"; exit 1; fi
-
-          if objdump -p "$f" | grep -E 'NEEDED.*(libstdc\+\+|libgcc_s)'; then echo "$f: dynamic C++ runtime"; exit 1; fi
-
-          max=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
-          if [ "$(printf '%s\n' "$max" 2.35 | sort -V | tail -1)" != "2.35" ]; then echo "$f needs glibc $max (> 2.35)"; exit 1; fi
-
-          echo "$f: ok ($(nm -D --defined-only "$f" | grep -c ' audiodsp_') exports; glibc >= $max)"
-        done
-
-    - name: macOS binary check
-      if: runner.os == 'macOS'
-      # The libraries export only the C API (audiodsp-capi.exports), are arm64, depend only on the system's libc++ and
-      # libSystem, and run on macOS 11.0 or newer
-      run: |
-        cd "stage/$RID/native"
-        for f in $LIBS; do
-          others=$(nm -gU "$f" | awk '{print $3}' | grep -v '^_audiodsp_' || true)
-          if [ -n "$others" ]; then echo "$f exports more than the C API: $others"; exit 1; fi
-
-          archs=$(lipo -archs "$f")
-          if [ "$archs" != "arm64" ]; then echo "$f is $archs, not arm64"; exit 1; fi
-
-          # otool -L lists the library's own install name first
-          deps=$(otool -L "$f" | tail -n +3 | awk '{print $1}')
-          if echo "$deps" | grep -vE '^/usr/lib/(libc\+\+\.1|libSystem\.B)\.dylib$'; then echo "$f: unexpected dependency"; exit 1; fi
-
-          minos=$(otool -l "$f" | awk '/LC_BUILD_VERSION/ {found = 1} found && $1 == "minos" {print $2; exit}')
-          if [ "$minos" != "11.0" ]; then echo "$f needs macOS $minos (expected 11.0)"; exit 1; fi
-
-          echo "$f: ok ($(nm -gU "$f" | grep -c ' _audiodsp_') exports; macOS >= $minos; depends on $(echo $deps))"
-        done
-
-    - name: Windows binary check
-      if: runner.os == 'Windows'
-      # No Visual C++ runtime DLLs (the static runtime is linked in): the libraries load without the redistributable
-      run: |
-        dumpbin=$(find "/c/Program Files/Microsoft Visual Studio" -name dumpbin.exe -path '*Hostx64/x64/*' | head -1)
-        cd "stage/$RID/native"
-        for f in $LIBS; do
-          # The dependencies are the indented lines (the header names the file itself)
-          deps=$("$dumpbin" -nologo -dependents "$f" | tr -d '\r' | grep -E '^ +[^ ]+\.dll$' | tr -d ' ' || true)
-          if echo "$deps" | grep -iE 'vcruntime|msvcp|ucrtbase|api-ms-win-crt'; then echo "$f needs the C++ runtime"; exit 1; fi
-          echo "$f: ok (depends on $(echo $deps))"
-        done
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 10.0.x
-
-    - name: Test
-      # Through the C# wrapper, with the libraries just built (AudioDsp.csproj copies them from build/bin): the build the
-      # CPU calls for and the baseline one
-      run: |
-        dotnet build CSharp/AudioDsp.SmokeTest -c Release -o smoketest
-
-        dotnet smoketest/AudioDsp.SmokeTest.dll
-        AUDIODSP_FORCE_BASELINE=1 dotnet smoketest/AudioDsp.SmokeTest.dll
-
-    - name: Upload
-      uses: actions/upload-artifact@v7
-      with:
-        name: native-${{ matrix.rid }}
-        path: stage/
-        if-no-files-found: error
-
-  # Not for the Build workflow (build_only). Run by hand, inputs.build_only is empty, so it runs
   pack:
     name: Pack
-    needs: native
-    if: ${{ !inputs.build_only }}
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
