@@ -72,14 +72,16 @@ Built on its own, the project also builds the C API (`CAPI/AudioDspCAPI.h`, opti
 project includes AudioDsp) as shared libraries in `build/bin/` (`build/bin/Release/` with Visual Studio): `audiodsp-capi`,
 and on x64 a second build for CPUs with AVX2 and FMA, `audiodsp-capi-avx2`. They link the C++ runtime statically (the
 static MSVC runtime on Windows, libstdc++ on Linux), so they need neither the Visual C++ redistributable nor a recent
-libstdc++.
+libstdc++. On macOS they use the system's libc++ and run on macOS 11.0 or newer (`CMAKE_OSX_DEPLOYMENT_TARGET`, set when
+AudioDsp is built on its own).
 
 The C API libraries export the `audiodsp_` functions and nothing else, and AudioDsp's static libraries are built with hidden
 symbols, so a plugin or library built with AudioDsp doesn't export it either. Code that exports more can clash with
 another copy of AudioDsp (or pffft) loaded in the same process, as plugins in a DAW are. Keep it that way: name every C
-API function `audiodsp_...` (on Linux, `CAPI/audiodsp-capi.map` exports exactly those) and mark it `AUDIODSP_CAPI`. To
-check, `nm -D --defined-only libaudiodsp-capi.so` on Linux or `dumpbin /exports audiodsp-capi.dll` on Windows lists only
-`audiodsp_` functions.
+API function `audiodsp_...` (on Linux, `CAPI/audiodsp-capi.map` exports exactly those; on macOS,
+`CAPI/audiodsp-capi.exports`) and mark it `AUDIODSP_CAPI`. To check, `nm -D --defined-only libaudiodsp-capi.so` on Linux,
+`nm -gU libaudiodsp-capi.dylib` on macOS or `dumpbin /exports audiodsp-capi.dll` on Windows lists only `audiodsp_`
+functions.
 
 ## C#
 
@@ -90,7 +92,7 @@ call it loads `audiodsp-capi-avx2` if the CPU has AVX2 and FMA, `audiodsp-capi` 
 two builds' results differ in the last bits (FMA rounds once).
 
 From NuGet, reference the `AudioDsp` package: it carries the native libraries for Windows x64, Linux x64 and Linux arm64
-(glibc 2.35 or newer), and .NET picks the platform's. To build from source instead (a project reference to
+(glibc 2.35 or newer) and macOS arm64 (11.0 or newer), and .NET picks the platform's. To build from source instead (a project reference to
 `CSharp/AudioDsp/AudioDsp.csproj`), build the C++ project first: the C# project copies the native libraries from
 `build/bin/` (or from `AudioDspNativeDir`).
 

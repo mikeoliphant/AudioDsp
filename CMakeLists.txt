@@ -10,7 +10,16 @@ if(NOT AUDIODSP_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)")
 	message(FATAL_ERROR "No <Version> like 0.1.0 in CSharp/AudioDsp/AudioDsp.csproj")
 endif()
 
-project(AudioDsp VERSION ${CMAKE_MATCH_1} LANGUAGES C CXX)
+set(AUDIODSP_VERSION_NUMBERS ${CMAKE_MATCH_1})
+
+# macOS: the oldest version the libraries run on, 11.0 (Worker's std::atomic wait/notify needs it in Apple's libc++);
+# without it they'd need the build machine's. Before project(), which reads it. Only when built on its own: a project
+# that includes AudioDsp chooses its own.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+endif()
+
+project(AudioDsp VERSION ${AUDIODSP_VERSION_NUMBERS} LANGUAGES C CXX)
 
 # The C API (CAPI/) for C# and other languages: shared libraries, one per instruction set on x64. On by default when
 # AudioDsp is built on its own, off when another project includes it.

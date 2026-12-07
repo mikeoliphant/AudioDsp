@@ -7,6 +7,7 @@
 #   runtimes/win-x64/native/      audiodsp-capi.dll (SSE2) and audiodsp-capi-avx2.dll (AVX2 and FMA)
 #   runtimes/linux-x64/native/    libaudiodsp-capi.so and libaudiodsp-capi-avx2.so
 #   runtimes/linux-arm64/native/  libaudiodsp-capi.so (NEON)
+#   runtimes/osx-arm64/native/    libaudiodsp-capi.dylib (NEON; macOS 11.0 or newer)
 #   README.md, LICENSE, THIRD-PARTY-NOTICES.txt
 #
 # The artifact: nuget-package, the two files. The version is <Version> in CSharp/AudioDsp/AudioDsp.csproj (CMake reads
@@ -43,6 +44,11 @@ jobs:
           - rid: linux-arm64
             os: ubuntu-22.04-arm
             libs: libaudiodsp-capi.so
+          # Apple silicon only. The oldest macOS the library runs on is set by CMake (CMAKE_OSX_DEPLOYMENT_TARGET), not
+          # by the runner's version
+          - rid: osx-arm64
+            os: macos-latest
+            libs: libaudiodsp-capi.dylib
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -92,6 +98,29 @@ jobs:
           if [ "$(printf '%s\n' "$max" 2.35 | sort -V | tail -1)" != "2.35" ]; then echo "$f needs glibc $max (> 2.35)"; exit 1; fi
 
           echo "$f: ok ($(nm -D --defined-only "$f" | grep -c ' audiodsp_') exports; glibc >= $max)"
+        done
+
+    - name: macOS binary check
+      if: runner.os == 'macOS'
+      # The libraries export only the C API (audiodsp-capi.exports), are arm64, depend only on the system's libc++ and
+      # libSystem, and run on macOS 11.0 or newer
+      run: |
+        cd "stage/$RID/native"
+        for f in $LIBS; do
+          others=$(nm -gU "$f" | awk '{print $3}' | grep -v '^_audiodsp_' || true)
+          if [ -n "$others" ]; then echo "$f exports more than the C API: $others"; exit 1; fi
+
+          archs=$(lipo -archs "$f")
+          if [ "$archs" != "arm64" ]; then echo "$f is $archs, not arm64"; exit 1; fi
+
+          # otool -L lists the library's own install name first
+          deps=$(otool -L "$f" | tail -n +3 | awk '{print $1}')
+          if echo "$deps" | grep -vE '^/usr/lib/(libc\+\+\.1|libSystem\.B)\.dylib$'; then echo "$f: unexpected dependency"; exit 1; fi
+
+          minos=$(otool -l "$f" | awk '/LC_BUILD_VERSION/ {found = 1} found && $1 == "minos" {print $2; exit}')
+          if [ "$minos" != "11.0" ]; then echo "$f needs macOS $minos (expected 11.0)"; exit 1; fi
+
+          echo "$f: ok ($(nm -gU "$f" | grep -c ' _audiodsp_') exports; macOS >= $minos; depends on $(echo $deps))"
         done
 
     - name: Windows binary check
@@ -147,7 +176,8 @@ jobs:
         for f in lib/net10.0/AudioDsp.dll lib/net10.0/AudioDsp.xml LICENSE THIRD-PARTY-NOTICES.txt README.md \
                  runtimes/win-x64/native/audiodsp-capi.dll runtimes/win-x64/native/audiodsp-capi-avx2.dll \
                  runtimes/linux-x64/native/libaudiodsp-capi.so runtimes/linux-x64/native/libaudiodsp-capi-avx2.so \
-                 runtimes/linux-arm64/native/libaudiodsp-capi.so; do
+                 runtimes/linux-arm64/native/libaudiodsp-capi.so \
+                 runtimes/osx-arm64/native/libaudiodsp-capi.dylib; do
           echo "$listing" | grep -q " $f$" || { echo "missing $f"; echo "$listing"; exit 1; }
         done
         echo "all platforms present"
@@ -174,6 +204,8 @@ jobs:
             os: ubuntu-22.04
           - rid: linux-arm64
             os: ubuntu-22.04-arm
+          - rid: osx-arm64
+            os: macos-latest
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
