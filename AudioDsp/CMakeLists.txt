@@ -15,9 +15,11 @@ function(audiodsp_add_library name)
 	target_include_directories(${name} PRIVATE ${PFFFT_DIR})
 	target_compile_definitions(${name} PRIVATE PFFFT_STATIC_DEFINE _USE_MATH_DEFINES)
 
-	# Worker's thread
-	find_package(Threads REQUIRED)
-	target_link_libraries(${name} PUBLIC Threads::Threads)
+	# Worker's thread. Windows needs no library for it, and looking there prints confusing pthread "not found" messages.
+	if(NOT WIN32)
+		find_package(Threads REQUIRED)
+		target_link_libraries(${name} PUBLIC Threads::Threads)
+	endif()
 
 	if(UNIX)
 		target_link_libraries(${name} PUBLIC m)
