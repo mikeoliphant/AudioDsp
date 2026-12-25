@@ -126,6 +126,38 @@ AUDIODSP_CAPI double audiodsp_pitchdetector_detect_pitch_d(AudioDspPitchDetector
 AUDIODSP_CAPI size_t audiodsp_pitchdetector_detect_peaks_d(AudioDspPitchDetectorD* detector, const double* window, size_t count,
 	AudioDspPitchPeakD* peaks, size_t maxPeaks, double minCorrelation, double minFrequency);
 
+// RealFFT (AudioDsp/RealFFT.h)
+//
+// A spectrum is an array of complex bins, each a real and then an imaginary part: num_bins of them are 2 * num_bins
+// numbers. Buffers don't have to be aligned, as RealFFT's do: they're copied to and from the handle's own.
+
+typedef struct AudioDspRealFFTF AudioDspRealFFTF;
+typedef struct AudioDspRealFFTD AudioDspRealFFTD;
+
+AUDIODSP_CAPI AudioDspRealFFTF* audiodsp_realfft_create_f(void);
+AUDIODSP_CAPI void audiodsp_realfft_destroy_f(AudioDspRealFFTF* fft);
+// size: 2^a * 3^b * 5^c with a >= 5
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_init_f(AudioDspRealFFTF* fft, size_t size);
+AUDIODSP_CAPI size_t audiodsp_realfft_get_size_f(const AudioDspRealFFTF* fft);
+// size / 2 + 1
+AUDIODSP_CAPI size_t audiodsp_realfft_get_num_bins_f(const AudioDspRealFFTF* fft);
+// The first size samples of time (timeCount at least size) to the first num_bins bins of spectrum (binCount at least that)
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_forward_f(AudioDspRealFFTF* fft, const float* time, size_t timeCount,
+	float* spectrum, size_t binCount);
+// And back, unscaled: size times the true inverse. The imaginary parts of the DC and Nyquist bins are ignored.
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_inverse_f(AudioDspRealFFTF* fft, const float* spectrum, size_t binCount,
+	float* time, size_t timeCount);
+
+AUDIODSP_CAPI AudioDspRealFFTD* audiodsp_realfft_create_d(void);
+AUDIODSP_CAPI void audiodsp_realfft_destroy_d(AudioDspRealFFTD* fft);
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_init_d(AudioDspRealFFTD* fft, size_t size);
+AUDIODSP_CAPI size_t audiodsp_realfft_get_size_d(const AudioDspRealFFTD* fft);
+AUDIODSP_CAPI size_t audiodsp_realfft_get_num_bins_d(const AudioDspRealFFTD* fft);
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_forward_d(AudioDspRealFFTD* fft, const double* time, size_t timeCount,
+	double* spectrum, size_t binCount);
+AUDIODSP_CAPI AudioDspResult audiodsp_realfft_inverse_d(AudioDspRealFFTD* fft, const double* spectrum, size_t binCount,
+	double* time, size_t timeCount);
+
 // MagnitudeSpectrum (AudioDsp/MagnitudeSpectrum.h)
 
 typedef struct AudioDspMagnitudeSpectrumF AudioDspMagnitudeSpectrumF;

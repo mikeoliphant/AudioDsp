@@ -1,6 +1,8 @@
-// A quick check that the C# wrapper loads the right native library and that it works: detects a 440 Hz tone. CI runs
+// A quick check that the C# wrapper loads the right native library and that it works: detects a 440 Hz tone, and takes a
+// sine through the FFT and back. CI runs
 // it on every platform against the CMake build (this project) and against the NuGet package (package.yml's smoke job
 // builds this file in a consumer project). Run it with AUDIODSP_FORCE_BASELINE=1 to check the baseline build too.
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using AudioDsp;
@@ -40,4 +42,47 @@ if (Math.Abs(pitch - 440) > 1)
     return 1;
 }
 
-return 0;
+return (CheckFFT<float>(1e-5) && CheckFFT<double>(1e-13)) ? 0 : 1;
+
+static bool CheckFFT<T>(double tolerance) where T : unmanaged, IFloatingPointIeee754<T>
+{
+    const int size = 1024;
+    const int toneBin = 100;
+
+    using var fft = new RealFFT<T>();
+
+    fft.Init(size);
+
+    T[] time = new T[size];
+    T[] back = new T[size];
+    var spectrum = new SpectrumBin<T>[fft.NumBins];
+
+    // A sine, whose bin is -size / 2 in the imaginary part, so its sign is checked too
+    for (int i = 0; i < size; i++)
+        time[i] = T.CreateChecked(Math.Sin(2 * Math.PI * toneBin * i / size));
+
+    fft.Forward(time, spectrum);
+    fft.Inverse(spectrum, back);
+
+    double error = 0;
+
+    for (int i = 0; i < spectrum.Length; i++)
+    {
+        double expected = (i == toneBin) ? (-size / 2) : 0;
+
+        error = Math.Max(error, Math.Abs(double.CreateChecked(spectrum[i].Real)) / size);
+        error = Math.Max(error, Math.Abs(double.CreateChecked(spectrum[i].Imaginary) - expected) / size);
+    }
+
+    for (int i = 0; i < size; i++)
+        error = Math.Max(error, Math.Abs((double.CreateChecked(back[i]) / size) - double.CreateChecked(time[i])));
+
+    Console.WriteLine($"RealFFT<{typeof(T).Name}>: largest error {error:E1}");
+
+    if ((spectrum.Length == ((size / 2) + 1)) && (error <= tolerance))
+        return true;
+
+    Console.WriteLine($"expected {(size / 2) + 1} bins and an error up to {tolerance:E1}");
+
+    return false;
+}

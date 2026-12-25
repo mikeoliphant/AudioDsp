@@ -1,14 +1,18 @@
+#include <algorithm>
 #include <cmath>
+#include <complex>
 #include <exception>
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "AudioDspCAPI.h"
 #include "AudioDsp/EnvelopeFollower.h"
 #include "AudioDsp/MagnitudeSpectrum.h"
 #include "AudioDsp/PitchDetector.h"
 #include "AudioDsp/PitchShifter.h"
+#include "AudioDsp/RealFFT.h"
 #include "AudioDsp/Resampler.h"
 #include "AudioDsp/TimeStretcher.h"
 #include "AudioDsp/Internal/Simd.h"
@@ -33,6 +37,21 @@ struct AudioDspPitchDetectorF
 struct AudioDspPitchDetectorD
 {
 	AudioDsp::PitchDetector<double> Detector;
+};
+
+// With the aligned buffers RealFFT needs
+struct AudioDspRealFFTF
+{
+	AudioDsp::RealFFT<float> FFT;
+	AudioDsp::AlignedVector<float> Time;
+	AudioDsp::AlignedVector<std::complex<float>> Spectrum;
+};
+
+struct AudioDspRealFFTD
+{
+	AudioDsp::RealFFT<double> FFT;
+	AudioDsp::AlignedVector<double> Time;
+	AudioDsp::AlignedVector<std::complex<double>> Spectrum;
 };
 
 struct AudioDspMagnitudeSpectrumF
@@ -237,6 +256,79 @@ size_t DetectPeaks(Handle* detector, const T* window, size_t count, CPeak* peaks
 
 	return detector->Detector.DetectPeaks(std::span<const T>(window, count), std::span<Peak>((Peak*)peaks, maxPeaks),
 		minCorrelation, minFrequency);
+}
+
+template <typename Handle>
+AudioDspResult InitRealFFT(Handle* fft, size_t size)
+{
+	if (fft == nullptr)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RealFFT: null handle");
+
+	return Guard([&]()
+	{
+		if (!fft->FFT.IsValidSize(size))
+			throw std::invalid_argument("RealFFT size must be 2^a * 3^b * 5^c, with a >= 5");
+
+		// The buffers first, so that running out of memory leaves the handle as it was
+		decltype(fft->Time) time(size);
+		decltype(fft->Spectrum) spectrum((size / 2) + 1);
+
+		fft->FFT.Init(size);
+
+		fft->Time = std::move(time);
+		fft->Spectrum = std::move(spectrum);
+
+		return AUDIODSP_OK;
+	});
+}
+
+// What's wrong with a transform's arguments, or null
+template <typename Handle>
+const char* CheckRealFFT(const Handle* fft, const void* time, size_t timeCount, const void* spectrum, size_t binCount)
+{
+	if ((fft == nullptr) || (time == nullptr) || (spectrum == nullptr))
+		return "RealFFT: null argument";
+
+	if (fft->FFT.GetSize() == 0)
+		return "RealFFT: not initialized";
+
+	if (timeCount < fft->FFT.GetSize())
+		return "RealFFT: fewer samples than the FFT size";
+
+	if (binCount < fft->FFT.GetNumBins())
+		return "RealFFT: the spectrum is shorter than the number of bins";
+
+	return nullptr;
+}
+
+template <typename T, typename Handle>
+AudioDspResult ForwardRealFFT(Handle* fft, const T* time, size_t timeCount, T* spectrum, size_t binCount)
+{
+	if (const char* problem = CheckRealFFT(fft, time, timeCount, spectrum, binCount))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, problem);
+
+	std::copy_n(time, fft->Time.size(), fft->Time.data());
+
+	fft->FFT.Forward(fft->Time, fft->Spectrum);
+
+	std::copy_n(reinterpret_cast<const T*>(fft->Spectrum.data()), fft->Spectrum.size() * 2, spectrum);
+
+	return AUDIODSP_OK;
+}
+
+template <typename T, typename Handle>
+AudioDspResult InverseRealFFT(Handle* fft, const T* spectrum, size_t binCount, T* time, size_t timeCount)
+{
+	if (const char* problem = CheckRealFFT(fft, time, timeCount, spectrum, binCount))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, problem);
+
+	std::copy_n(spectrum, fft->Spectrum.size() * 2, reinterpret_cast<T*>(fft->Spectrum.data()));
+
+	fft->FFT.Inverse(fft->Spectrum, fft->Time);
+
+	std::copy_n(fft->Time.data(), fft->Time.size(), time);
+
+	return AUDIODSP_OK;
 }
 
 template <typename Handle>
@@ -503,6 +595,47 @@ AUDIODSP_PITCH_SHIFTER(d, double, AudioDspPitchShifterD)
 
 AUDIODSP_PITCH_DETECTOR(f, float, AudioDspPitchDetectorF, AudioDspPitchPeakF)
 AUDIODSP_PITCH_DETECTOR(d, double, AudioDspPitchDetectorD, AudioDspPitchPeakD)
+
+#define AUDIODSP_REAL_FFT(SUFFIX, T, HANDLE) \
+	HANDLE* audiodsp_realfft_create_##SUFFIX(void) \
+	{ \
+		return Create<HANDLE>(); \
+	} \
+	\
+	void audiodsp_realfft_destroy_##SUFFIX(HANDLE* fft) \
+	{ \
+		delete fft; \
+	} \
+	\
+	AudioDspResult audiodsp_realfft_init_##SUFFIX(HANDLE* fft, size_t size) \
+	{ \
+		return InitRealFFT(fft, size); \
+	} \
+	\
+	size_t audiodsp_realfft_get_size_##SUFFIX(const HANDLE* fft) \
+	{ \
+		return (fft != nullptr) ? fft->FFT.GetSize() : 0; \
+	} \
+	\
+	size_t audiodsp_realfft_get_num_bins_##SUFFIX(const HANDLE* fft) \
+	{ \
+		return ((fft != nullptr) && (fft->FFT.GetSize() != 0)) ? fft->FFT.GetNumBins() : 0; \
+	} \
+	\
+	AudioDspResult audiodsp_realfft_forward_##SUFFIX(HANDLE* fft, const T* time, size_t timeCount, T* spectrum, \
+		size_t binCount) \
+	{ \
+		return ForwardRealFFT<T>(fft, time, timeCount, spectrum, binCount); \
+	} \
+	\
+	AudioDspResult audiodsp_realfft_inverse_##SUFFIX(HANDLE* fft, const T* spectrum, size_t binCount, T* time, \
+		size_t timeCount) \
+	{ \
+		return InverseRealFFT<T>(fft, spectrum, binCount, time, timeCount); \
+	}
+
+AUDIODSP_REAL_FFT(f, float, AudioDspRealFFTF)
+AUDIODSP_REAL_FFT(d, double, AudioDspRealFFTD)
 
 #define AUDIODSP_MAGNITUDE_SPECTRUM(SUFFIX, T, HANDLE) \
 	HANDLE* audiodsp_magnitudespectrum_create_##SUFFIX(void) \

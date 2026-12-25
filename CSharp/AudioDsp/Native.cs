@@ -166,6 +166,54 @@ namespace AudioDsp
         internal static partial nuint audiodsp_pitchdetector_detect_peaks_d(NativeHandle detector, double* window, nuint count,
             PitchPeak<double>* peaks, nuint maxPeaks, double minCorrelation, double minFrequency);
 
+        // RealFFT
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_realfft_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_realfft_destroy_f(nint fft);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_init_f(NativeHandle fft, nuint size);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_realfft_get_size_f(NativeHandle fft);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_realfft_get_num_bins_f(NativeHandle fft);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_forward_f(NativeHandle fft, float* time, nuint timeCount, float* spectrum,
+            nuint binCount);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_inverse_f(NativeHandle fft, float* spectrum, nuint binCount, float* time,
+            nuint timeCount);
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_realfft_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_realfft_destroy_d(nint fft);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_init_d(NativeHandle fft, nuint size);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_realfft_get_size_d(NativeHandle fft);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_realfft_get_num_bins_d(NativeHandle fft);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_forward_d(NativeHandle fft, double* time, nuint timeCount, double* spectrum,
+            nuint binCount);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_realfft_inverse_d(NativeHandle fft, double* spectrum, nuint binCount, double* time,
+            nuint timeCount);
+
         // MagnitudeSpectrum
 
         [LibraryImport(Library)]
