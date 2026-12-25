@@ -92,7 +92,7 @@ call it loads `audiodsp-capi-avx2` if the CPU has AVX2 and FMA, `audiodsp-capi` 
 two builds' results differ in the last bits (FMA rounds once).
 
 From NuGet, reference the `AudioDsp` package: it carries the native libraries for Windows x64, Linux x64 and Linux arm64
-(glibc 2.35 or newer) and macOS arm64 (11.0 or newer), and .NET picks the platform's. To build from source instead (a project reference to
+(glibc 2.35 or newer) and macOS arm64 and x64 (11.0 or newer), and .NET picks the platform's. To build from source instead (a project reference to
 `CSharp/AudioDsp/AudioDsp.csproj`), build the C++ project first: the C# project copies the native libraries from
 `build/bin/` (or from `AudioDspNativeDir`).
 

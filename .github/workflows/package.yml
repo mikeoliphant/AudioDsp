@@ -9,6 +9,7 @@
 #   runtimes/linux-x64/native/    libaudiodsp-capi.so and libaudiodsp-capi-avx2.so
 #   runtimes/linux-arm64/native/  libaudiodsp-capi.so (NEON)
 #   runtimes/osx-arm64/native/    libaudiodsp-capi.dylib (NEON; macOS 11.0 or newer)
+#   runtimes/osx-x64/native/      libaudiodsp-capi.dylib and libaudiodsp-capi-avx2.dylib (macOS 11.0 or newer)
 #   README.md, LICENSE, THIRD-PARTY-NOTICES.txt
 #
 # The artifact: nuget-package, the two files. The version is <Version> in CSharp/AudioDsp/AudioDsp.csproj (CMake reads
@@ -70,7 +71,8 @@ jobs:
                  runtimes/win-x64/native/audiodsp-capi.dll runtimes/win-x64/native/audiodsp-capi-avx2.dll \
                  runtimes/linux-x64/native/libaudiodsp-capi.so runtimes/linux-x64/native/libaudiodsp-capi-avx2.so \
                  runtimes/linux-arm64/native/libaudiodsp-capi.so \
-                 runtimes/osx-arm64/native/libaudiodsp-capi.dylib; do
+                 runtimes/osx-arm64/native/libaudiodsp-capi.dylib \
+                 runtimes/osx-x64/native/libaudiodsp-capi.dylib runtimes/osx-x64/native/libaudiodsp-capi-avx2.dylib; do
           echo "$listing" | grep -q " $f$" || { echo "missing $f"; echo "$listing"; exit 1; }
         done
         echo "all platforms present"
@@ -98,7 +100,7 @@ jobs:
           - rid: linux-arm64
             os: ubuntu-22.04-arm
           - rid: osx-arm64
-            os: macos-latest
+            os: macos-15
     runs-on: ${{ matrix.os }}
     # Long, though the job takes a minute or two: the wait for a runner counts, and macOS arm64 runners can be scarce
     # (at 15 minutes the macOS job was cancelled before it got one)
@@ -181,3 +183,11 @@ jobs:
         # A platform-specific publish copies the native libraries next to the program instead
         dotnet publish -c Release -r "$RID" --self-contained false -o publish
         dotnet publish/Smoke.dll
+
+        # The Intel libraries, under Rosetta (self-contained: the runner's .NET is Apple silicon)
+        if [ "$RUNNER_OS" = "macOS" ]; then
+          arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
+
+          dotnet publish -c Release -r osx-x64 --self-contained true -o publish-x64
+          arch -x86_64 publish-x64/Smoke
+        fi

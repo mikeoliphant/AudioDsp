@@ -38,8 +38,15 @@ if(AUDIODSP_TOP_LEVEL)
 	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-# x64 gets a second build for AVX2 and FMA (x86-64-v3), chosen at run time by the C# wrapper
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$")
+# x64 gets a second build for AVX2 and FMA (x86-64-v3), chosen at run time by the C# wrapper. On macOS the
+# architecture may be set to other than the build machine's; a build for both at once gets no second one.
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+	set(AUDIODSP_ARCHITECTURE "${CMAKE_OSX_ARCHITECTURES}")
+else()
+	set(AUDIODSP_ARCHITECTURE "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
+if(AUDIODSP_ARCHITECTURE MATCHES "^(AMD64|amd64|x86_64|x64)$")
 	set(AUDIODSP_X64 ON)
 else()
 	set(AUDIODSP_X64 OFF)

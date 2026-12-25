@@ -1,6 +1,7 @@
-# Builds the C API for Windows x64, Linux x64 and Linux arm64 (and macOS arm64 when asked for), checks the binaries
-# and tests them through the C# wrapper (CSharp/AudioDsp.SmokeTest) on each platform. Each platform's libraries are
-# attached to the run as native-<rid>, laid out as the package's runtimes/ folder.
+# Builds the C API for Windows x64, Linux x64 and Linux arm64 (and macOS arm64 and x64 when asked for), checks the
+# binaries and tests them through the C# wrapper (CSharp/AudioDsp.SmokeTest) on each platform. Each
+# platform's libraries are attached to the run as native-<rid> (native-osx has both macOS ones), laid out as the
+# package's runtimes/ folder.
 #
 # Runs on pushes to master and pull requests, and by hand. The Package workflow calls it (with macOS) before it packs.
 # macOS is left out of the pushes' builds: its runners can take many minutes to get, and the Mac build differs from the
@@ -47,16 +48,17 @@ jobs:
   # The C API on each platform, checked, tested and uploaded as native-<rid> (laid out as the package's runtimes/ folder)
   #
   # The runners: Linux on Ubuntu 22.04, so the libraries need glibc 2.35 or newer (glibc is backward compatible only).
-  # macOS is Apple silicon only; the oldest version the library runs on is set by CMake (CMAKE_OSX_DEPLOYMENT_TARGET),
-  # not by the runner's version. The platforms are listed, not made with include: entries, so leaving macOS out stays
-  # simple (include: would add an excluded platform back).
+  # macOS is one job, osx, for osx-arm64 and osx-x64, on macos-15 (macos-latest more often gets no runner in time). The
+  # oldest version the library runs on is set by CMake (CMAKE_OSX_DEPLOYMENT_TARGET), not by the runner's version. The
+  # platforms are listed, not made with include: entries, so leaving macOS out stays simple (include: would add an
+  # excluded platform back).
   native:
     name: Native (${{ matrix.rid }})
     strategy:
       fail-fast: false
       matrix:
-        rid: ${{ fromJSON(inputs.macos && '["win-x64", "linux-x64", "linux-arm64", "osx-arm64"]' || '["win-x64", "linux-x64", "linux-arm64"]') }}
-    runs-on: ${{ fromJSON('{"win-x64":"windows-latest", "linux-x64":"ubuntu-22.04", "linux-arm64":"ubuntu-22.04-arm", "osx-arm64":"macos-latest"}')[matrix.rid] }}
+        rid: ${{ fromJSON(inputs.macos && '["win-x64", "linux-x64", "linux-arm64", "osx"]' || '["win-x64", "linux-x64", "linux-arm64"]') }}
+    runs-on: ${{ fromJSON('{"win-x64":"windows-latest", "linux-x64":"ubuntu-22.04", "linux-arm64":"ubuntu-22.04-arm", "osx":"macos-15"}')[matrix.rid] }}
     # Long, though the job takes a few minutes: the wait for a runner counts, and macOS ones can take many minutes to get
     timeout-minutes: 60
     defaults:
@@ -64,8 +66,8 @@ jobs:
         shell: bash
     env:
       RID: ${{ matrix.rid }}
-      # The libraries each platform builds
-      LIBS: ${{ fromJSON('{"win-x64":"audiodsp-capi.dll audiodsp-capi-avx2.dll", "linux-x64":"libaudiodsp-capi.so libaudiodsp-capi-avx2.so", "linux-arm64":"libaudiodsp-capi.so", "osx-arm64":"libaudiodsp-capi.dylib"}')[matrix.rid] }}
+      # The libraries each platform builds (macOS's steps have their own)
+      LIBS: ${{ fromJSON('{"win-x64":"audiodsp-capi.dll audiodsp-capi-avx2.dll", "linux-x64":"libaudiodsp-capi.so libaudiodsp-capi-avx2.so", "linux-arm64":"libaudiodsp-capi.so"}')[matrix.rid] }}
 
     steps:
     - name: Checkout
@@ -74,11 +76,13 @@ jobs:
         ref: ${{ inputs.ref }}
 
     - name: Build
+      if: runner.os != 'macOS'
       run: |
         cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build --config Release --parallel
 
     - name: Stage
+      if: runner.os != 'macOS'
       # Visual Studio (multi-config) puts them in bin/Release/, Linux's single-config build in bin/
       run: |
         dir=build/bin
@@ -109,18 +113,44 @@ jobs:
           echo "$f: ok ($(nm -D --defined-only "$f" | grep -c ' audiodsp_') exports; glibc >= $max)"
         done
 
+    # macOS: both architectures in one job, as its runners are scarce. The runner is Apple silicon; CMake builds for Intel
+    # there too.
+    - name: Build and stage (macOS)
+      if: runner.os == 'macOS'
+      run: |
+        build() {
+          local rid=$1 arch=$2
+
+          cmake -S . -B "build-$rid" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch"
+          cmake --build "build-$rid" --config Release --parallel
+
+          mkdir -p "stage/$rid/native"
+          for f in "${@:3}"; do
+            cp "build-$rid/bin/$f" "stage/$rid/native/" || { echo "missing $f"; ls "build-$rid/bin"; exit 1; }
+          done
+
+          ls -l "stage/$rid/native"
+        }
+
+        build osx-arm64 arm64 libaudiodsp-capi.dylib
+        build osx-x64 x86_64 libaudiodsp-capi.dylib libaudiodsp-capi-avx2.dylib
+
     - name: macOS binary check
       if: runner.os == 'macOS'
-      # The libraries export only the C API (audiodsp-capi.exports), are arm64, depend only on the system's libc++ and
-      # libSystem, and run on macOS 11.0 or newer
+      # The libraries export only the C API (audiodsp-capi.exports), are for their folder's architecture, depend only on the
+      # system's libc++ and libSystem, and run on macOS 11.0 or newer
       run: |
-        cd "stage/$RID/native"
-        for f in $LIBS; do
+        for f in stage/*/native/*.dylib; do
+          case "$f" in
+            stage/osx-arm64/*) arch=arm64 ;;
+            *) arch=x86_64 ;;
+          esac
+
           others=$(nm -gU "$f" | awk '{print $3}' | grep -v '^_audiodsp_' || true)
           if [ -n "$others" ]; then echo "$f exports more than the C API: $others"; exit 1; fi
 
           archs=$(lipo -archs "$f")
-          if [ "$archs" != "arm64" ]; then echo "$f is $archs, not arm64"; exit 1; fi
+          if [ "$archs" != "$arch" ]; then echo "$f is $archs, not $arch"; exit 1; fi
 
           # otool -L lists the library's own install name first
           deps=$(otool -L "$f" | tail -n +3 | awk '{print $1}')
@@ -151,6 +181,7 @@ jobs:
         dotnet-version: 10.0.x
 
     - name: Test
+      if: runner.os != 'macOS'
       # Through the C# wrapper, with the libraries just built (AudioDsp.csproj copies them from build/bin): the build the
       # CPU calls for and the baseline one
       run: |
@@ -158,6 +189,25 @@ jobs:
 
         dotnet smoketest/AudioDsp.SmokeTest.dll
         AUDIODSP_FORCE_BASELINE=1 dotnet smoketest/AudioDsp.SmokeTest.dll
+
+    - name: Test (macOS)
+      if: runner.os == 'macOS'
+      # The same program for each architecture, self-contained: the Intel one brings its own .NET, and runs under Rosetta
+      run: |
+        arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
+
+        try() {
+          local rid=$1 arch=$2
+
+          dotnet publish CSharp/AudioDsp.SmokeTest -c Release -r $rid --self-contained true -o smoketest-$rid \
+            -p:AudioDspNativeDir="$PWD/stage/$rid/native/"
+
+          arch -$arch smoketest-$rid/AudioDsp.SmokeTest
+          AUDIODSP_FORCE_BASELINE=1 arch -$arch smoketest-$rid/AudioDsp.SmokeTest
+        }
+
+        try osx-arm64 arm64
+        try osx-x64 x86_64
 
     - name: Upload
       uses: actions/upload-artifact@v7
