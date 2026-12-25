@@ -166,6 +166,179 @@ namespace AudioDsp
         internal static partial nuint audiodsp_pitchdetector_detect_peaks_d(NativeHandle detector, double* window, nuint count,
             PitchPeak<double>* peaks, nuint maxPeaks, double minCorrelation, double minFrequency);
 
+        // Resample
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_get_resampled_length(nuint inputCount, double inputRate, double outputRate);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_resample_f(float* input, nuint inputCount, double inputRate, double outputRate, double transitionBand,
+            double attenuationDb, int minimumPhase, float* output, nuint outputCapacity);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_resample_d(double* input, nuint inputCount, double inputRate, double outputRate, double transitionBand,
+            double attenuationDb, int minimumPhase, double* output, nuint outputCapacity);
+
+        // RateAdapter
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_rateadapter_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_rateadapter_destroy_f(nint adapter);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_init_f(NativeHandle adapter, double outerRate, double innerRate, nuint maxBlock, double transitionBand,
+            double attenuationDb, int minimumPhase);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_rateadapter_reset_f(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_rateadapter_get_max_inner_block_f(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial double audiodsp_rateadapter_get_latency_samples_f(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_to_inner_f(NativeHandle adapter, float* input, nuint inputCount, float** inner,
+            nuint* innerCount);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_from_inner_f(NativeHandle adapter, float* inner, nuint innerCount, float* output,
+            nuint outputCount);
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_rateadapter_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_rateadapter_destroy_d(nint adapter);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_init_d(NativeHandle adapter, double outerRate, double innerRate, nuint maxBlock, double transitionBand,
+            double attenuationDb, int minimumPhase);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_rateadapter_reset_d(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_rateadapter_get_max_inner_block_d(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial double audiodsp_rateadapter_get_latency_samples_d(NativeHandle adapter);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_to_inner_d(NativeHandle adapter, double* input, nuint inputCount, double** inner,
+            nuint* innerCount);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_rateadapter_from_inner_d(NativeHandle adapter, double* inner, nuint innerCount, double* output,
+            nuint outputCount);
+
+        // ConvolutionKernel
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_convolutionkernel_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolutionkernel_destroy_f(nint kernel);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolutionkernel_init_f(NativeHandle kernel, float* impulse, nuint impulseCount,
+            nuint headBlockSize, nuint stageGrowth, nuint maxBlockSize);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_length_f(NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_num_stages_f(NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_block_size_f(NativeHandle kernel, nuint stage);
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_convolutionkernel_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolutionkernel_destroy_d(nint kernel);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolutionkernel_init_d(NativeHandle kernel, double* impulse, nuint impulseCount,
+            nuint headBlockSize, nuint stageGrowth, nuint maxBlockSize);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_length_d(NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_num_stages_d(NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_convolutionkernel_get_block_size_d(NativeHandle kernel, nuint stage);
+
+        // Convolver
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_convolver_create_f();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_destroy_f(nint convolver);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolver_set_kernel_f(NativeHandle convolver, NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolver_set_use_worker_f(NativeHandle convolver, int useWorker);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_reset_f(NativeHandle convolver);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_process_f(NativeHandle convolver, float* input, float* output, nuint count);
+
+        [LibraryImport(Library)]
+        internal static partial nint audiodsp_convolver_create_d();
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_destroy_d(nint convolver);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolver_set_kernel_d(NativeHandle convolver, NativeHandle kernel);
+
+        [LibraryImport(Library)]
+        internal static partial Result audiodsp_convolver_set_use_worker_d(NativeHandle convolver, int useWorker);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_reset_d(NativeHandle convolver);
+
+        [LibraryImport(Library)]
+        internal static partial void audiodsp_convolver_process_d(NativeHandle convolver, double* input, double* output, nuint count);
+
+        // Helpers of PitchShifter, TimeStretcher and RealFFT
+
+        [LibraryImport(Library)]
+        internal static partial int audiodsp_pitchshifter_get_window_ms(int window);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_pitchshifter_get_window_samples(int window, double sampleRate);
+
+        [LibraryImport(Library)]
+        internal static partial nuint audiodsp_pitchshifter_get_min_delay_samples(double sampleRate);
+
+        [LibraryImport(Library)]
+        internal static partial double audiodsp_timestretcher_get_auto_window_ms(double speed);
+
+        [LibraryImport(Library)]
+        internal static partial double audiodsp_timestretcher_get_window_ms_f(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial int audiodsp_realfft_is_valid_size_f(nuint size);
+
+        [LibraryImport(Library)]
+        internal static partial double audiodsp_timestretcher_get_window_ms_d(NativeHandle stretcher);
+
+        [LibraryImport(Library)]
+        internal static partial int audiodsp_realfft_is_valid_size_d(nuint size);
+
         // RealFFT
 
         [LibraryImport(Library)]

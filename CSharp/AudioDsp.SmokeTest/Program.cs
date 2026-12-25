@@ -1,5 +1,5 @@
-// A quick check that the C# wrapper loads the right native library and that it works: detects a 440 Hz tone, and takes a
-// sine through the FFT and back. CI runs
+// A quick check that the C# wrapper loads the right native library and that it works: detects a 440 Hz tone, and
+// compares the FFT, the resampling and the convolution with what they should give. CI runs
 // it on every platform against the CMake build (this project) and against the NuGet package (package.yml's smoke job
 // builds this file in a consumer project). Run it with AUDIODSP_FORCE_BASELINE=1 to check the baseline build too.
 using System.Numerics;
@@ -42,7 +42,182 @@ if (Math.Abs(pitch - 440) > 1)
     return 1;
 }
 
-return (CheckFFT<float>(1e-5) && CheckFFT<double>(1e-13)) ? 0 : 1;
+bool ok = CheckFFT<float>(1e-5) & CheckFFT<double>(1e-13);
+
+ok &= CheckResample<float>() & CheckResample<double>();
+ok &= CheckRateAdapter<float>() & CheckRateAdapter<double>();
+ok &= CheckConvolver<float>(1e-5) & CheckConvolver<double>(1e-12);
+ok &= CheckHelpers();
+
+return ok ? 0 : 1;
+
+static bool Report(string what, double error, double tolerance)
+{
+    bool ok = error <= tolerance;
+
+    Console.WriteLine($"{what}: largest error {error:E1}" + (ok ? "" : $", expected up to {tolerance:E1}"));
+
+    return ok;
+}
+
+static T[] Sine<T>(int count, double frequency, double rate, double delay = 0) where T : unmanaged, IFloatingPointIeee754<T>
+{
+    T[] samples = new T[count];
+
+    for (int i = 0; i < count; i++)
+        samples[i] = T.CreateChecked(0.5 * Math.Sin(2 * Math.PI * frequency * (i - delay) / rate));
+
+    return samples;
+}
+
+static double LargestDifference<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IFloatingPointIeee754<T>
+{
+    double largest = (a.Length == b.Length) ? 0 : double.PositiveInfinity;
+
+    for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
+        largest = Math.Max(largest, Math.Abs(double.CreateChecked(a[i] - b[i])));
+
+    return largest;
+}
+
+static bool CheckResample<T>() where T : unmanaged, IFloatingPointIeee754<T>
+{
+    T[] output = Resampler<T>.Resample(Sine<T>(48000, 1000, 48000), 48000, 44100);
+    T[] expected = Sine<T>(44100, 1000, 44100);
+
+    // Not the ends, where the signal starts and stops
+    double error = (output.Length == expected.Length) ? LargestDifference<T>(output.AsSpan(1000, 42000), expected.AsSpan(1000, 42000)) :
+        double.PositiveInfinity;
+
+    return Report($"Resample<{typeof(T).Name}>", error, 1e-4);
+}
+
+static bool CheckRateAdapter<T>() where T : unmanaged, IFloatingPointIeee754<T>
+{
+    const int count = 20000;
+
+    T[] input = Sine<T>(count, 200, 48000);
+    T[] output = new T[count];
+
+    using var adapter = new RateAdapter<T>();
+
+    // In blocks longer than the largest, and with a processor that does something: the output is halved
+    adapter.Init(48000, 44100, 256, ResamplerOptions.Default);
+
+    InnerProcessor<T> halve = samples =>
+    {
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] *= T.CreateChecked(0.5);
+    };
+
+    for (int position = 0; position < count; position += 1000)
+        adapter.Process(input.AsSpan(position, 1000), output.AsSpan(position, 1000), halve);
+
+    T[] expected = Sine<T>(count, 200, 48000, adapter.GetLatencySamples());
+
+    for (int i = 0; i < count; i++)
+        expected[i] *= T.CreateChecked(0.5);
+
+    bool ok = Report($"RateAdapter<{typeof(T).Name}>", LargestDifference<T>(output.AsSpan(2000), expected.AsSpan(2000)), 1e-3);
+
+    // Equal rates: straight through
+    adapter.Init(48000, 48000, 256);
+    adapter.Process(input, output, samples => { });
+
+    return ok & Report($"RateAdapter<{typeof(T).Name}>, equal rates", LargestDifference<T>(output, input), 0);
+}
+
+static bool CheckConvolver<T>(double tolerance) where T : unmanaged, IFloatingPointIeee754<T>
+{
+    const int count = 12000;
+
+    // Long enough for later stages, which the worker runs
+    T[] impulse = new T[5000];
+    T[] input = new T[count];
+
+    Random random = new(1);
+
+    for (int i = 0; i < impulse.Length; i++)
+        impulse[i] = T.CreateChecked((random.NextDouble() - 0.5) * Math.Exp(-i / 1000.0) / 10);
+
+    for (int i = 0; i < count; i++)
+        input[i] = T.CreateChecked(random.NextDouble() - 0.5);
+
+    T[] expected = new T[count];
+
+    for (int i = 0; i < count; i++)
+    {
+        double sum = 0;
+
+        for (int j = 0; j <= Math.Min(i, impulse.Length - 1); j++)
+            sum += double.CreateChecked(impulse[j]) * double.CreateChecked(input[i - j]);
+
+        expected[i] = T.CreateChecked(sum);
+    }
+
+    using var kernel = new ConvolutionKernel<T>(impulse);
+
+    bool ok = (kernel.Length == impulse.Length) && (kernel.NumStages > 1) && (kernel.GetBlockSize(0) == 128);
+
+    foreach (bool useWorker in new[] { false, true })
+    {
+        using var convolver = new Convolver<T>();
+
+        convolver.SetUseWorker(useWorker);
+        convolver.SetKernel(kernel);
+
+        T[] output = new T[count];
+
+        for (int position = 0; position < count; position += 333)
+        {
+            int block = Math.Min(333, count - position);
+
+            convolver.Process(input.AsSpan(position, block), output.AsSpan(position, block));
+        }
+
+        ok &= Report($"Convolver<{typeof(T).Name}>" + (useWorker ? ", worker" : ""), LargestDifference<T>(output, expected), tolerance);
+
+        // None: silence
+        convolver.SetKernel(null);
+        convolver.Process(input, output);
+
+        ok &= LargestDifference<T>(output, new T[count]) == 0;
+    }
+
+    if (!ok)
+        Console.WriteLine($"Convolver<{typeof(T).Name}> failed");
+
+    return ok;
+}
+
+static bool CheckHelpers()
+{
+    using var stretcher = new TimeStretcher<float>();
+
+    stretcher.Init(48000);
+
+    bool ok = (stretcher.GetWindowMs() == TimeStretcher<float>.AutoWindowMs) &&
+        (TimeStretcher<float>.GetAutoWindowMs(0.5) == TimeStretcher<float>.AutoWindowOctaveMs) &&
+        (PitchShifter<float>.GetWindowMs(PitchShifterWindow.Ms40) == 40) &&
+        (PitchShifter<float>.GetWindowSamples(PitchShifterWindow.Ms20, 48000) == 960) &&
+        (PitchShifter<float>.GetMinDelaySamples(48000) == 96) &&
+        RealFFT<float>.IsValidSize(1024) && !RealFFT<float>.IsValidSize(1000) && !RealFFT<double>.IsValidSize(7);
+
+    // The library's reasons arrive as exceptions
+    try
+    {
+        using var kernel = new ConvolutionKernel<float>(new float[10], new ConvolutionOptions(100, 8, 8192));
+
+        ok = false;
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    Console.WriteLine("Helpers: " + (ok ? "ok" : "failed"));
+
+    return ok;
+}
 
 static bool CheckFFT<T>(double tolerance) where T : unmanaged, IFloatingPointIeee754<T>
 {
@@ -75,7 +250,7 @@ static bool CheckFFT<T>(double tolerance) where T : unmanaged, IFloatingPointIee
     }
 
     for (int i = 0; i < size; i++)
-        error = Math.Max(error, Math.Abs((double.CreateChecked(back[i]) / size) - double.CreateChecked(time[i])));
+        error = Math.Max(error, Math.Abs((double.CreateChecked(back[i] * fft.InverseScale)) - double.CreateChecked(time[i])));
 
     Console.WriteLine($"RealFFT<{typeof(T).Name}>: largest error {error:E1}");
 

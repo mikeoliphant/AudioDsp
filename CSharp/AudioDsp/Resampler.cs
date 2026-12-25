@@ -114,6 +114,41 @@ namespace AudioDsp
             return (int)produced;
         }
 
+        /// <summary>
+        /// The length of Resample()'s output
+        /// </summary>
+        public static int GetResampledLength(int inputLength, double inputRate, double outputRate)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(inputLength);
+
+            return checked((int)Native.audiodsp_get_resampled_length((nuint)inputLength, inputRate, outputRate));
+        }
+
+        /// <summary>
+        /// Converts a whole signal at once, with the filter's delay taken out. options: ResamplerOptions.Default unless given.
+        /// </summary>
+        public static T[] Resample(ReadOnlySpan<T> input, double inputRate, double outputRate, ResamplerOptions? options = null)
+        {
+            Native.CheckSampleType<T>();
+
+            ResamplerOptions used = options ?? ResamplerOptions.Default;
+
+            T[] output = new T[GetResampledLength(input.Length, inputRate, outputRate)];
+
+            fixed (T* inputData = input)
+            fixed (T* outputData = output)
+            {
+                if (typeof(T) == typeof(float))
+                    Native.Check(Native.audiodsp_resample_f((float*)inputData, (nuint)input.Length, inputRate, outputRate,
+                        used.TransitionBand, used.AttenuationDb, used.MinimumPhase ? 1 : 0, (float*)outputData, (nuint)output.Length));
+                else
+                    Native.Check(Native.audiodsp_resample_d((double*)inputData, (nuint)input.Length, inputRate, outputRate,
+                        used.TransitionBand, used.AttenuationDb, used.MinimumPhase ? 1 : 0, (double*)outputData, (nuint)output.Length));
+            }
+
+            return output;
+        }
+
         public void Dispose()
         {
             handle.Dispose();

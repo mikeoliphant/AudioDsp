@@ -2,12 +2,15 @@
 #include <cmath>
 #include <complex>
 #include <exception>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "AudioDspCAPI.h"
+#include "AudioDsp/Convolution.h"
 #include "AudioDsp/EnvelopeFollower.h"
 #include "AudioDsp/MagnitudeSpectrum.h"
 #include "AudioDsp/PitchDetector.h"
@@ -15,6 +18,7 @@
 #include "AudioDsp/RealFFT.h"
 #include "AudioDsp/Resampler.h"
 #include "AudioDsp/TimeStretcher.h"
+#include "AudioDsp/Worker.h"
 #include "AudioDsp/Internal/Simd.h"
 
 // The handles: each holds the class it stands for
@@ -95,6 +99,48 @@ struct AudioDspResamplerD
 {
 	AudioDsp::Resampler<double> Resampler;
 	bool Initialized = false;
+};
+
+struct AudioDspRateAdapterF
+{
+	AudioDsp::RateAdapter<float> Adapter;
+	size_t MaxBlock = 0;		// 0: not initialized
+
+	// What the last to_inner took and gave, for from_inner
+	bool HaveInner = false;
+	size_t InputCount = 0;
+	size_t InnerCount = 0;
+};
+
+struct AudioDspConvolutionKernelF
+{
+	std::shared_ptr<const AudioDsp::ConvolutionKernel<float>> Kernel;
+};
+
+struct AudioDspConvolverF
+{
+	AudioDsp::Convolver<float> Convolver;
+};
+
+struct AudioDspRateAdapterD
+{
+	AudioDsp::RateAdapter<double> Adapter;
+	size_t MaxBlock = 0;		// 0: not initialized
+
+	// What the last to_inner took and gave, for from_inner
+	bool HaveInner = false;
+	size_t InputCount = 0;
+	size_t InnerCount = 0;
+};
+
+struct AudioDspConvolutionKernelD
+{
+	std::shared_ptr<const AudioDsp::ConvolutionKernel<double>> Kernel;
+};
+
+struct AudioDspConvolverD
+{
+	AudioDsp::Convolver<double> Convolver;
 };
 
 // The C peaks have the C++ peaks' layout, so arrays of them pass straight through
@@ -256,6 +302,154 @@ size_t DetectPeaks(Handle* detector, const T* window, size_t count, CPeak* peaks
 
 	return detector->Detector.DetectPeaks(std::span<const T>(window, count), std::span<Peak>((Peak*)peaks, maxPeaks),
 		minCorrelation, minFrequency);
+}
+
+template <typename T>
+AudioDspResult ResampleAll(const T* input, size_t inputCount, double inputRate, double outputRate,
+	const AudioDsp::ResamplerOptions& options, T* output, size_t outputCapacity)
+{
+	if (!IsValidSampleRate(inputRate) || !IsValidSampleRate(outputRate))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "Resample: the sample rates must be positive");
+
+	if (inputCount == 0)
+		return AUDIODSP_OK;
+
+	if ((input == nullptr) || (output == nullptr))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "Resample: null buffer");
+
+	return Guard([&]()
+	{
+		if (outputCapacity < AudioDsp::GetResampledLength(inputCount, inputRate, outputRate))
+			throw std::invalid_argument("Resample: the output is shorter than the resampled length");
+
+		std::vector<T> resampled = AudioDsp::Resample<T>(std::span<const T>(input, inputCount), inputRate, outputRate, options);
+
+		std::copy(resampled.begin(), resampled.end(), output);
+
+		return AUDIODSP_OK;
+	});
+}
+
+template <typename Handle>
+AudioDspResult InitRateAdapter(Handle* adapter, double outerRate, double innerRate, size_t maxBlock,
+	const AudioDsp::ResamplerOptions& options)
+{
+	if (adapter == nullptr)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: null handle");
+
+	if (!IsValidSampleRate(outerRate) || !IsValidSampleRate(innerRate))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: the sample rates must be positive");
+
+	if (maxBlock == 0)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: the block must be at least 1 sample");
+
+	// Unusable if this fails part of the way
+	adapter->MaxBlock = 0;
+	adapter->HaveInner = false;
+
+	return Guard([&]()
+	{
+		adapter->Adapter.Init(outerRate, innerRate, maxBlock, options);
+		adapter->MaxBlock = maxBlock;
+
+		return AUDIODSP_OK;
+	});
+}
+
+template <typename T, typename Handle>
+AudioDspResult RateAdapterToInner(Handle* adapter, const T* input, size_t inputCount, T** inner, size_t* innerCount)
+{
+	if ((adapter == nullptr) || (inner == nullptr) || (innerCount == nullptr) || ((input == nullptr) && (inputCount > 0)))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: null argument");
+
+	*inner = nullptr;
+	*innerCount = 0;
+
+	if (adapter->MaxBlock == 0)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: not initialized");
+
+	if (inputCount > adapter->MaxBlock)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: the input is longer than the largest block");
+
+	if (adapter->HaveInner)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: the last block hasn't been converted back");
+
+	std::span<T> converted = adapter->Adapter.ToInner(std::span<const T>(input, inputCount));
+
+	adapter->HaveInner = true;
+	adapter->InputCount = inputCount;
+	adapter->InnerCount = converted.size();
+
+	*inner = converted.data();
+	*innerCount = converted.size();
+
+	return AUDIODSP_OK;
+}
+
+template <typename T, typename Handle>
+AudioDspResult RateAdapterFromInner(Handle* adapter, const T* inner, size_t innerCount, T* output, size_t outputCount)
+{
+	if ((adapter == nullptr) || ((inner == nullptr) && (innerCount > 0)) || ((output == nullptr) && (outputCount > 0)))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: null argument");
+
+	if (!adapter->HaveInner)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: no block has been converted to the inner rate");
+
+	if ((innerCount != adapter->InnerCount) || (outputCount != adapter->InputCount))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "RateAdapter: not the lengths of the block converted to the inner rate");
+
+	adapter->Adapter.FromInner(std::span<const T>(inner, innerCount), std::span<T>(output, outputCount));
+	adapter->HaveInner = false;
+
+	return AUDIODSP_OK;
+}
+
+template <typename T, typename Handle>
+AudioDspResult InitConvolutionKernel(Handle* kernel, const T* impulse, size_t impulseCount,
+	const AudioDsp::ConvolutionOptions& options)
+{
+	if ((kernel == nullptr) || ((impulse == nullptr) && (impulseCount > 0)))
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "ConvolutionKernel: null argument");
+
+	return Guard([&]()
+	{
+		kernel->Kernel = AudioDsp::ConvolutionKernel<T>::Create(std::span<const T>(impulse, impulseCount), options);
+
+		return AUDIODSP_OK;
+	});
+}
+
+template <typename Handle, typename KernelHandle>
+AudioDspResult SetConvolverKernel(Handle* convolver, const KernelHandle* kernel)
+{
+	if (convolver == nullptr)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "Convolver: null handle");
+
+	return Guard([&]()
+	{
+		convolver->Convolver.SetKernel((kernel != nullptr) ? kernel->Kernel : nullptr);
+
+		return AUDIODSP_OK;
+	});
+}
+
+template <typename Handle>
+AudioDspResult SetConvolverUseWorker(Handle* convolver, bool useWorker)
+{
+	if (convolver == nullptr)
+		return Fail(AUDIODSP_INVALID_ARGUMENT, "Convolver: null handle");
+
+	return Guard([&]()
+	{
+		std::shared_ptr<AudioDsp::JobScheduler> scheduler;
+
+		if (useWorker)
+			scheduler = AudioDsp::Worker::GetShared();
+
+		convolver->Convolver.SetScheduler(std::move(scheduler));
+
+		return AUDIODSP_OK;
+	});
 }
 
 template <typename Handle>
@@ -597,6 +791,11 @@ AUDIODSP_PITCH_DETECTOR(f, float, AudioDspPitchDetectorF, AudioDspPitchPeakF)
 AUDIODSP_PITCH_DETECTOR(d, double, AudioDspPitchDetectorD, AudioDspPitchPeakD)
 
 #define AUDIODSP_REAL_FFT(SUFFIX, T, HANDLE) \
+	int audiodsp_realfft_is_valid_size_##SUFFIX(size_t size) \
+	{ \
+		return AudioDsp::RealFFT<T>::IsValidSize(size) ? 1 : 0; \
+	} \
+	\
 	HANDLE* audiodsp_realfft_create_##SUFFIX(void) \
 	{ \
 		return Create<HANDLE>(); \
@@ -761,6 +960,11 @@ AUDIODSP_ENVELOPE_FOLLOWER(d, double, AudioDspEnvelopeFollowerD)
 			stretcher->Stretcher.SetWindowMs(windowMs); \
 	} \
 	\
+	double audiodsp_timestretcher_get_window_ms_##SUFFIX(const HANDLE* stretcher) \
+	{ \
+		return (stretcher != nullptr) ? stretcher->Stretcher.GetWindowMs() : 0.0; \
+	} \
+	\
 	void audiodsp_timestretcher_set_position_##SUFFIX(HANDLE* stretcher, double frame) \
 	{ \
 		if ((stretcher != nullptr) && std::isfinite(frame)) \
@@ -824,5 +1028,186 @@ AUDIODSP_TIME_STRETCHER(d, double, AudioDspTimeStretcherD)
 
 AUDIODSP_RESAMPLER(f, float, AudioDspResamplerF)
 AUDIODSP_RESAMPLER(d, double, AudioDspResamplerD)
+
+int audiodsp_pitchshifter_get_window_ms(int window)
+{
+	using Shifter = AudioDsp::PitchShifter<float>;
+
+	if ((window < AUDIODSP_PITCH_SHIFTER_WINDOW_20MS) || (window > AUDIODSP_PITCH_SHIFTER_WINDOW_60MS))
+		return 0;
+
+	return Shifter::GetWindowMs((Shifter::Window)window);
+}
+
+size_t audiodsp_pitchshifter_get_window_samples(int window, double sampleRate)
+{
+	using Shifter = AudioDsp::PitchShifter<float>;
+
+	if ((audiodsp_pitchshifter_get_window_ms(window) == 0) || !IsValidSampleRate(sampleRate))
+		return 0;
+
+	return Shifter::GetWindowSamples((Shifter::Window)window, sampleRate);
+}
+
+size_t audiodsp_pitchshifter_get_min_delay_samples(double sampleRate)
+{
+	return IsValidSampleRate(sampleRate) ? AudioDsp::PitchShifter<float>::GetMinDelaySamples(sampleRate) : 0;
+}
+
+double audiodsp_timestretcher_get_auto_window_ms(double speed)
+{
+	return (std::isfinite(speed) && (speed > 0)) ? AudioDsp::TimeStretcher<float>::GetAutoWindowMs(speed) : 0.0;
+}
+
+size_t audiodsp_get_resampled_length(size_t inputCount, double inputRate, double outputRate)
+{
+	size_t length = 0;
+
+	if (!IsValidSampleRate(inputRate) || !IsValidSampleRate(outputRate))
+		return 0;
+
+	Guard([&]()
+	{
+		length = AudioDsp::GetResampledLength(inputCount, inputRate, outputRate);
+
+		return AUDIODSP_OK;
+	});
+
+	return length;
+}
+
+#define AUDIODSP_RESAMPLE(SUFFIX, X, T) \
+	AudioDspResult audiodsp_resample_##SUFFIX(const T* input, size_t inputCount, double inputRate, double outputRate, \
+		double transitionBand, double attenuationDb, int minimumPhase, T* output, size_t outputCapacity) \
+	{ \
+		return ResampleAll<T>(input, inputCount, inputRate, outputRate, { transitionBand, attenuationDb, minimumPhase != 0 }, \
+			output, outputCapacity); \
+	}
+
+AUDIODSP_RESAMPLE(f, F, float)
+AUDIODSP_RESAMPLE(d, D, double)
+
+#define AUDIODSP_RATE_ADAPTER(SUFFIX, X, T) \
+	AudioDspRateAdapter##X* audiodsp_rateadapter_create_##SUFFIX(void) \
+	{ \
+		return Create<AudioDspRateAdapter##X>(); \
+	} \
+	\
+	void audiodsp_rateadapter_destroy_##SUFFIX(AudioDspRateAdapter##X* handle) \
+	{ \
+		delete handle; \
+	} \
+	\
+	AudioDspResult audiodsp_rateadapter_init_##SUFFIX(AudioDspRateAdapter##X* adapter, double outerRate, double innerRate, \
+		size_t maxBlock, double transitionBand, double attenuationDb, int minimumPhase) \
+	{ \
+		return InitRateAdapter(adapter, outerRate, innerRate, maxBlock, { transitionBand, attenuationDb, minimumPhase != 0 }); \
+	} \
+	\
+	void audiodsp_rateadapter_reset_##SUFFIX(AudioDspRateAdapter##X* adapter) \
+	{ \
+		if ((adapter == nullptr) || (adapter->MaxBlock == 0)) \
+			return; \
+	\
+		adapter->Adapter.Reset(); \
+		adapter->HaveInner = false; \
+	} \
+	\
+	size_t audiodsp_rateadapter_get_max_inner_block_##SUFFIX(const AudioDspRateAdapter##X* adapter) \
+	{ \
+		return ((adapter != nullptr) && (adapter->MaxBlock != 0)) ? adapter->Adapter.GetMaxInnerBlock() : 0; \
+	} \
+	\
+	double audiodsp_rateadapter_get_latency_samples_##SUFFIX(const AudioDspRateAdapter##X* adapter) \
+	{ \
+		return ((adapter != nullptr) && (adapter->MaxBlock != 0)) ? adapter->Adapter.GetLatencySamples() : 0.0; \
+	} \
+	\
+	AudioDspResult audiodsp_rateadapter_to_inner_##SUFFIX(AudioDspRateAdapter##X* adapter, const T* input, size_t inputCount, \
+		T** inner, size_t* innerCount) \
+	{ \
+		return RateAdapterToInner<T>(adapter, input, inputCount, inner, innerCount); \
+	} \
+	\
+	AudioDspResult audiodsp_rateadapter_from_inner_##SUFFIX(AudioDspRateAdapter##X* adapter, const T* inner, size_t innerCount, \
+		T* output, size_t outputCount) \
+	{ \
+		return RateAdapterFromInner<T>(adapter, inner, innerCount, output, outputCount); \
+	}
+
+AUDIODSP_RATE_ADAPTER(f, F, float)
+AUDIODSP_RATE_ADAPTER(d, D, double)
+
+#define AUDIODSP_CONVOLUTION_KERNEL(SUFFIX, X, T) \
+	AudioDspConvolutionKernel##X* audiodsp_convolutionkernel_create_##SUFFIX(void) \
+	{ \
+		return Create<AudioDspConvolutionKernel##X>(); \
+	} \
+	\
+	void audiodsp_convolutionkernel_destroy_##SUFFIX(AudioDspConvolutionKernel##X* handle) \
+	{ \
+		delete handle; \
+	} \
+	\
+	AudioDspResult audiodsp_convolutionkernel_init_##SUFFIX(AudioDspConvolutionKernel##X* kernel, const T* impulse, \
+		size_t impulseCount, size_t headBlockSize, size_t stageGrowth, size_t maxBlockSize) \
+	{ \
+		return InitConvolutionKernel<T>(kernel, impulse, impulseCount, { headBlockSize, stageGrowth, maxBlockSize }); \
+	} \
+	\
+	size_t audiodsp_convolutionkernel_get_length_##SUFFIX(const AudioDspConvolutionKernel##X* kernel) \
+	{ \
+		return ((kernel != nullptr) && kernel->Kernel) ? kernel->Kernel->GetLength() : 0; \
+	} \
+	\
+	size_t audiodsp_convolutionkernel_get_num_stages_##SUFFIX(const AudioDspConvolutionKernel##X* kernel) \
+	{ \
+		return ((kernel != nullptr) && kernel->Kernel) ? kernel->Kernel->GetNumStages() : 0; \
+	} \
+	\
+	size_t audiodsp_convolutionkernel_get_block_size_##SUFFIX(const AudioDspConvolutionKernel##X* kernel, size_t stage) \
+	{ \
+		return (stage < audiodsp_convolutionkernel_get_num_stages_##SUFFIX(kernel)) ? kernel->Kernel->GetBlockSize(stage) : 0; \
+	}
+
+AUDIODSP_CONVOLUTION_KERNEL(f, F, float)
+AUDIODSP_CONVOLUTION_KERNEL(d, D, double)
+
+#define AUDIODSP_CONVOLVER(SUFFIX, X, T) \
+	AudioDspConvolver##X* audiodsp_convolver_create_##SUFFIX(void) \
+	{ \
+		return Create<AudioDspConvolver##X>(); \
+	} \
+	\
+	void audiodsp_convolver_destroy_##SUFFIX(AudioDspConvolver##X* handle) \
+	{ \
+		delete handle; \
+	} \
+	\
+	AudioDspResult audiodsp_convolver_set_kernel_##SUFFIX(AudioDspConvolver##X* convolver, \
+		const AudioDspConvolutionKernel##X* kernel) \
+	{ \
+		return SetConvolverKernel(convolver, kernel); \
+	} \
+	\
+	AudioDspResult audiodsp_convolver_set_use_worker_##SUFFIX(AudioDspConvolver##X* convolver, int useWorker) \
+	{ \
+		return SetConvolverUseWorker(convolver, useWorker != 0); \
+	} \
+	\
+	void audiodsp_convolver_reset_##SUFFIX(AudioDspConvolver##X* convolver) \
+	{ \
+		if (convolver != nullptr) \
+			convolver->Convolver.Reset(); \
+	} \
+	\
+	void audiodsp_convolver_process_##SUFFIX(AudioDspConvolver##X* convolver, const T* input, T* output, size_t count) \
+	{ \
+		if ((convolver != nullptr) && (input != nullptr) && (output != nullptr)) \
+			convolver->Convolver.Process(std::span<const T>(input, count), std::span<T>(output, count)); \
+	}
+
+AUDIODSP_CONVOLVER(f, F, float)
+AUDIODSP_CONVOLVER(d, D, double)
 
 }

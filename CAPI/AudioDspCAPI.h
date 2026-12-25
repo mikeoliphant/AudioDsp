@@ -60,6 +60,11 @@ typedef enum AudioDspPitchShifterWindow
 	AUDIODSP_PITCH_SHIFTER_WINDOW_60MS = 3
 } AudioDspPitchShifterWindow;
 
+// A window's length, and the shortest delay the shifter has, 0 for an unknown window or a rate that isn't positive
+AUDIODSP_CAPI int audiodsp_pitchshifter_get_window_ms(int window);
+AUDIODSP_CAPI size_t audiodsp_pitchshifter_get_window_samples(int window, double sampleRate);
+AUDIODSP_CAPI size_t audiodsp_pitchshifter_get_min_delay_samples(double sampleRate);
+
 // The most channels process shifts (more are left as they are)
 #define AUDIODSP_PITCH_SHIFTER_MAX_CHANNELS 2
 
@@ -134,6 +139,8 @@ AUDIODSP_CAPI size_t audiodsp_pitchdetector_detect_peaks_d(AudioDspPitchDetector
 typedef struct AudioDspRealFFTF AudioDspRealFFTF;
 typedef struct AudioDspRealFFTD AudioDspRealFFTD;
 
+// 1 if init takes the size
+AUDIODSP_CAPI int audiodsp_realfft_is_valid_size_f(size_t size);
 AUDIODSP_CAPI AudioDspRealFFTF* audiodsp_realfft_create_f(void);
 AUDIODSP_CAPI void audiodsp_realfft_destroy_f(AudioDspRealFFTF* fft);
 // size: 2^a * 3^b * 5^c with a >= 5
@@ -148,6 +155,7 @@ AUDIODSP_CAPI AudioDspResult audiodsp_realfft_forward_f(AudioDspRealFFTF* fft, c
 AUDIODSP_CAPI AudioDspResult audiodsp_realfft_inverse_f(AudioDspRealFFTF* fft, const float* spectrum, size_t binCount,
 	float* time, size_t timeCount);
 
+AUDIODSP_CAPI int audiodsp_realfft_is_valid_size_d(size_t size);
 AUDIODSP_CAPI AudioDspRealFFTD* audiodsp_realfft_create_d(void);
 AUDIODSP_CAPI void audiodsp_realfft_destroy_d(AudioDspRealFFTD* fft);
 AUDIODSP_CAPI AudioDspResult audiodsp_realfft_init_d(AudioDspRealFFTD* fft, size_t size);
@@ -230,6 +238,9 @@ AUDIODSP_CAPI void audiodsp_envelopefollower_process_envelope_d(AudioDspEnvelope
 typedef struct AudioDspTimeStretcherF AudioDspTimeStretcherF;
 typedef struct AudioDspTimeStretcherD AudioDspTimeStretcherD;
 
+// The automatic window's length at a speed, 0 if the speed isn't positive
+AUDIODSP_CAPI double audiodsp_timestretcher_get_auto_window_ms(double speed);
+
 AUDIODSP_CAPI AudioDspTimeStretcherF* audiodsp_timestretcher_create_f(void);
 AUDIODSP_CAPI void audiodsp_timestretcher_destroy_f(AudioDspTimeStretcherF* stretcher);
 // Allocates; goes to the source's start
@@ -240,6 +251,8 @@ AUDIODSP_CAPI double audiodsp_timestretcher_get_speed_f(const AudioDspTimeStretc
 AUDIODSP_CAPI void audiodsp_timestretcher_set_semitones_f(AudioDspTimeStretcherF* stretcher, float semitones);
 // 20 to 250 ms (clamped); 0: the automatic window, which follows the speed (the default)
 AUDIODSP_CAPI void audiodsp_timestretcher_set_window_ms_f(AudioDspTimeStretcherF* stretcher, double windowMs);
+// The window in use, the automatic one's length included
+AUDIODSP_CAPI double audiodsp_timestretcher_get_window_ms_f(const AudioDspTimeStretcherF* stretcher);
 // Goes to a source frame; the next process starts there
 AUDIODSP_CAPI void audiodsp_timestretcher_set_position_f(AudioDspTimeStretcherF* stretcher, double frame);
 // The source frame being heard, as attacks land
@@ -256,6 +269,7 @@ AUDIODSP_CAPI void audiodsp_timestretcher_set_speed_d(AudioDspTimeStretcherD* st
 AUDIODSP_CAPI double audiodsp_timestretcher_get_speed_d(const AudioDspTimeStretcherD* stretcher);
 AUDIODSP_CAPI void audiodsp_timestretcher_set_semitones_d(AudioDspTimeStretcherD* stretcher, float semitones);
 AUDIODSP_CAPI void audiodsp_timestretcher_set_window_ms_d(AudioDspTimeStretcherD* stretcher, double windowMs);
+AUDIODSP_CAPI double audiodsp_timestretcher_get_window_ms_d(const AudioDspTimeStretcherD* stretcher);
 AUDIODSP_CAPI void audiodsp_timestretcher_set_position_d(AudioDspTimeStretcherD* stretcher, double frame);
 AUDIODSP_CAPI double audiodsp_timestretcher_get_position_d(const AudioDspTimeStretcherD* stretcher);
 AUDIODSP_CAPI size_t audiodsp_timestretcher_process_d(AudioDspTimeStretcherD* stretcher, const double* const* source,
@@ -291,6 +305,100 @@ AUDIODSP_CAPI size_t audiodsp_resampler_get_max_output_samples_d(const AudioDspR
 AUDIODSP_CAPI double audiodsp_resampler_get_latency_samples_d(const AudioDspResamplerD* resampler);
 AUDIODSP_CAPI AudioDspResult audiodsp_resampler_process_d(AudioDspResamplerD* resampler, const double* input, size_t inputCount,
 	double* output, size_t outputCapacity, size_t* produced);
+
+// Resample() (AudioDsp/Resampler.h): a whole signal at once, with the filter's delay taken out
+
+// The length of the output, 0 if the rates aren't positive
+AUDIODSP_CAPI size_t audiodsp_get_resampled_length(size_t inputCount, double inputRate, double outputRate);
+// Allocates. outputCapacity: at least the resampled length. The options as for the resampler.
+AUDIODSP_CAPI AudioDspResult audiodsp_resample_f(const float* input, size_t inputCount, double inputRate, double outputRate,
+	double transitionBand, double attenuationDb, int minimumPhase, float* output, size_t outputCapacity);
+AUDIODSP_CAPI AudioDspResult audiodsp_resample_d(const double* input, size_t inputCount, double inputRate, double outputRate,
+	double transitionBand, double attenuationDb, int minimumPhase, double* output, size_t outputCapacity);
+
+// RateAdapter (AudioDsp/Resampler.h): runs a processor at another sample rate, block for block, with a fixed latency
+
+typedef struct AudioDspRateAdapterF AudioDspRateAdapterF;
+typedef struct AudioDspRateAdapterD AudioDspRateAdapterD;
+
+AUDIODSP_CAPI AudioDspRateAdapterF* audiodsp_rateadapter_create_f(void);
+AUDIODSP_CAPI void audiodsp_rateadapter_destroy_f(AudioDspRateAdapterF* adapter);
+// Allocates. maxBlock: the most samples to_inner takes. The options as for the resampler.
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_init_f(AudioDspRateAdapterF* adapter, double outerRate, double innerRate,
+	size_t maxBlock, double transitionBand, double attenuationDb, int minimumPhase);
+AUDIODSP_CAPI void audiodsp_rateadapter_reset_f(AudioDspRateAdapterF* adapter);
+// The most samples to_inner gives
+AUDIODSP_CAPI size_t audiodsp_rateadapter_get_max_inner_block_f(const AudioDspRateAdapterF* adapter);
+// The delay from input to output, in outer samples
+AUDIODSP_CAPI double audiodsp_rateadapter_get_latency_samples_f(const AudioDspRateAdapterF* adapter);
+// Converts a block to the inner rate: inner points to it in the adapter's memory, to be processed in place, until the next
+// call. innerCount may vary by one from call to call, and may be 0.
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_to_inner_f(AudioDspRateAdapterF* adapter, const float* input, size_t inputCount,
+	float** inner, size_t* innerCount);
+// Converts it back, once after each to_inner, with the counts that call had
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_from_inner_f(AudioDspRateAdapterF* adapter, const float* inner, size_t innerCount,
+	float* output, size_t outputCount);
+
+AUDIODSP_CAPI AudioDspRateAdapterD* audiodsp_rateadapter_create_d(void);
+AUDIODSP_CAPI void audiodsp_rateadapter_destroy_d(AudioDspRateAdapterD* adapter);
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_init_d(AudioDspRateAdapterD* adapter, double outerRate, double innerRate,
+	size_t maxBlock, double transitionBand, double attenuationDb, int minimumPhase);
+AUDIODSP_CAPI void audiodsp_rateadapter_reset_d(AudioDspRateAdapterD* adapter);
+AUDIODSP_CAPI size_t audiodsp_rateadapter_get_max_inner_block_d(const AudioDspRateAdapterD* adapter);
+AUDIODSP_CAPI double audiodsp_rateadapter_get_latency_samples_d(const AudioDspRateAdapterD* adapter);
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_to_inner_d(AudioDspRateAdapterD* adapter, const double* input, size_t inputCount,
+	double** inner, size_t* innerCount);
+AUDIODSP_CAPI AudioDspResult audiodsp_rateadapter_from_inner_d(AudioDspRateAdapterD* adapter, const double* inner, size_t innerCount,
+	double* output, size_t outputCount);
+
+// ConvolutionKernel (AudioDsp/Convolution.h): an impulse response ready for convolvers, which can share it
+
+typedef struct AudioDspConvolutionKernelF AudioDspConvolutionKernelF;
+typedef struct AudioDspConvolutionKernelD AudioDspConvolutionKernelD;
+
+AUDIODSP_CAPI AudioDspConvolutionKernelF* audiodsp_convolutionkernel_create_f(void);
+// Convolvers using the kernel keep what they need of it
+AUDIODSP_CAPI void audiodsp_convolutionkernel_destroy_f(AudioDspConvolutionKernelF* kernel);
+// Allocates and transforms the impulse response. The options as ConvolutionOptions: 128, 8 and 8192 by default.
+AUDIODSP_CAPI AudioDspResult audiodsp_convolutionkernel_init_f(AudioDspConvolutionKernelF* kernel, const float* impulse,
+	size_t impulseCount, size_t headBlockSize, size_t stageGrowth, size_t maxBlockSize);
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_length_f(const AudioDspConvolutionKernelF* kernel);
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_num_stages_f(const AudioDspConvolutionKernelF* kernel);
+// The partition size of a stage, 0 if there is no such stage
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_block_size_f(const AudioDspConvolutionKernelF* kernel, size_t stage);
+
+AUDIODSP_CAPI AudioDspConvolutionKernelD* audiodsp_convolutionkernel_create_d(void);
+AUDIODSP_CAPI void audiodsp_convolutionkernel_destroy_d(AudioDspConvolutionKernelD* kernel);
+AUDIODSP_CAPI AudioDspResult audiodsp_convolutionkernel_init_d(AudioDspConvolutionKernelD* kernel, const double* impulse,
+	size_t impulseCount, size_t headBlockSize, size_t stageGrowth, size_t maxBlockSize);
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_length_d(const AudioDspConvolutionKernelD* kernel);
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_num_stages_d(const AudioDspConvolutionKernelD* kernel);
+AUDIODSP_CAPI size_t audiodsp_convolutionkernel_get_block_size_d(const AudioDspConvolutionKernelD* kernel, size_t stage);
+
+// Convolver (AudioDsp/Convolution.h): zero-latency convolution with an impulse response of any length
+
+typedef struct AudioDspConvolverF AudioDspConvolverF;
+typedef struct AudioDspConvolverD AudioDspConvolverD;
+
+AUDIODSP_CAPI AudioDspConvolverF* audiodsp_convolver_create_f(void);
+AUDIODSP_CAPI void audiodsp_convolver_destroy_f(AudioDspConvolverF* convolver);
+// Allocates and starts from silence: not on the audio thread, and not while process runs. NULL for no kernel (silence).
+AUDIODSP_CAPI AudioDspResult audiodsp_convolver_set_kernel_f(AudioDspConvolverF* convolver,
+	const AudioDspConvolutionKernelF* kernel);
+// Whether the later stages' work runs on the thread all convolvers share (1), or in steps on the audio thread (0, the
+// default). The output is the same. Not on the audio thread, and not while process runs.
+AUDIODSP_CAPI AudioDspResult audiodsp_convolver_set_use_worker_f(AudioDspConvolverF* convolver, int useWorker);
+AUDIODSP_CAPI void audiodsp_convolver_reset_f(AudioDspConvolverF* convolver);
+// Convolves count samples (input and output may be the same buffer)
+AUDIODSP_CAPI void audiodsp_convolver_process_f(AudioDspConvolverF* convolver, const float* input, float* output, size_t count);
+
+AUDIODSP_CAPI AudioDspConvolverD* audiodsp_convolver_create_d(void);
+AUDIODSP_CAPI void audiodsp_convolver_destroy_d(AudioDspConvolverD* convolver);
+AUDIODSP_CAPI AudioDspResult audiodsp_convolver_set_kernel_d(AudioDspConvolverD* convolver,
+	const AudioDspConvolutionKernelD* kernel);
+AUDIODSP_CAPI AudioDspResult audiodsp_convolver_set_use_worker_d(AudioDspConvolverD* convolver, int useWorker);
+AUDIODSP_CAPI void audiodsp_convolver_reset_d(AudioDspConvolverD* convolver);
+AUDIODSP_CAPI void audiodsp_convolver_process_d(AudioDspConvolverD* convolver, const double* input, double* output, size_t count);
 
 #ifdef __cplusplus
 }

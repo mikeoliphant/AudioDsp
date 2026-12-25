@@ -465,6 +465,9 @@ void RateAdapter<T>::Init(double outerRate, double innerRate, size_t maxBlock, c
 		maxInnerBlock = maxBlock;
 		latency = 0;
 
+		// For ToInner()
+		innerBuffer.assign(maxInnerBlock, T(0));
+
 		return;
 	}
 
@@ -505,6 +508,13 @@ std::span<T> RateAdapter<T>::ToInner(std::span<const T> input)
 {
 	assert(input.size() <= maxBlock);
 
+	if (passThrough)
+	{
+		std::copy(input.begin(), input.end(), innerBuffer.begin());
+
+		return std::span<T>(innerBuffer.data(), input.size());
+	}
+
 	size_t count = toInner.Process(input, innerBuffer);
 
 	return std::span<T>(innerBuffer.data(), count);
@@ -513,6 +523,15 @@ std::span<T> RateAdapter<T>::ToInner(std::span<const T> input)
 template <Sample T>
 void RateAdapter<T>::FromInner(std::span<const T> inner, std::span<T> output)
 {
+	if (passThrough)
+	{
+		assert(inner.size() == output.size());
+
+		std::copy(inner.begin(), inner.end(), output.begin());
+
+		return;
+	}
+
 	queued += fromInner.Process(inner, std::span<T>(queue.data() + queued, queue.size() - queued));
 
 	size_t count = std::min(output.size(), queued);

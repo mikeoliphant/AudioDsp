@@ -50,6 +50,27 @@ namespace AudioDsp
                 Native.Check(Native.audiodsp_realfft_init_d(handle, (nuint)size));
         }
 
+        /// <summary>
+        /// Whether Init() takes a size
+        /// </summary>
+        public static bool IsValidSize(int size)
+        {
+            Native.CheckSampleType<T>();
+
+            if (size < 0)
+                return false;
+
+            if (typeof(T) == typeof(float))
+                return Native.audiodsp_realfft_is_valid_size_f((nuint)size) != 0;
+
+            return Native.audiodsp_realfft_is_valid_size_d((nuint)size) != 0;
+        }
+
+        /// <summary>
+        /// What makes Inverse() the true inverse: 1 / Size
+        /// </summary>
+        public T InverseScale => T.One / T.CreateChecked(Size);
+
         public int Size
         {
             get

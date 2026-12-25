@@ -20,6 +20,12 @@ namespace AudioDsp
         public const double MinWindowMs = 20.0;
         public const double MaxWindowMs = 250.0;
 
+        /// <summary>
+        /// The automatic window at speed 1, and at half or double speed and beyond
+        /// </summary>
+        public const double AutoWindowMs = 30.0;
+        public const double AutoWindowOctaveMs = 60.0;
+
         readonly NativeHandle handle;
 
         public TimeStretcher()
@@ -87,6 +93,22 @@ namespace AudioDsp
             else
                 Native.audiodsp_timestretcher_set_window_ms_d(handle, windowMs);
         }
+
+        /// <summary>
+        /// The window in use: the automatic one's length, if it's that
+        /// </summary>
+        public double GetWindowMs()
+        {
+            if (typeof(T) == typeof(float))
+                return Native.audiodsp_timestretcher_get_window_ms_f(handle);
+
+            return Native.audiodsp_timestretcher_get_window_ms_d(handle);
+        }
+
+        /// <summary>
+        /// The automatic window's length at a speed
+        /// </summary>
+        public static double GetAutoWindowMs(double speed) => Native.audiodsp_timestretcher_get_auto_window_ms(speed);
 
         /// <summary>
         /// The source frame being heard, as attacks land: smooth (it doesn't jump at a splice), for following the music.

@@ -90,6 +90,19 @@ namespace AudioDsp
         }
 
         /// <summary>
+        /// A window's length
+        /// </summary>
+        public static int GetWindowMs(PitchShifterWindow window) => Native.audiodsp_pitchshifter_get_window_ms((int)window);
+
+        public static int GetWindowSamples(PitchShifterWindow window, double sampleRate) =>
+            (int)Native.audiodsp_pitchshifter_get_window_samples((int)window, sampleRate);
+
+        /// <summary>
+        /// The shortest delay it has, which holds the dry signal back too
+        /// </summary>
+        public static int GetMinDelaySamples(double sampleRate) => (int)Native.audiodsp_pitchshifter_get_min_delay_samples(sampleRate);
+
+        /// <summary>
         /// The read tap's mean delay for the current window, in samples
         /// </summary>
         public int GetLatencySamples()
