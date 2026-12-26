@@ -289,10 +289,13 @@ void PitchShifter<T>::UpdateFadeRange()
 
 	if (ratio > speed)
 	{
-		hi = std::max<double>(fadeMinLen, std::min(hi, (double)(dMax - dMin) / (6.0 * drift)));
+		double div = (speed < 1.0) ? 3.5 : 6.0;
+		double share = (speed < 1.0) ? 0.35 : UPSHIFT_LAND_SHARE;
+
+		hi = std::max<double>(fadeMinLen, std::min(hi, (double)(dMax - dMin) / (div * drift)));
 
 		double cost = drift * (2.0 * hi + lead + 4.0) + 6.0;
-		double budget = dMax * (1.0 - UPSHIFT_LAND_SHARE);
+		double budget = dMax * (1.0 - share);
 
 		if (cost > budget)
 		{
@@ -400,8 +403,10 @@ void PitchShifter<T>::Consider(int d)
 {
 	double curDelay = (double)(search.now0 - search.a0);
 	double jump = std::max(1.0, fabs(curDelay - (double)d));
+	double effJump = (speed < 1.0) ? std::min(jump, sampleRate * 0.040) : jump;
 	double ncc = NccAt(search.now0 - d);
-	double score = -(1.0 - ncc) / jump;
+	double err = 1.0 - ncc;
+	double score = -((speed < 1.0) ? (err * err) : err) / effJump;
 
 	if (score > search.bestScore)
 	{
@@ -461,7 +466,8 @@ void PitchShifter<T>::StartFade(int64_t jump, int fadeSamples)
 	fading = true;
 	fade = 0.0;
 	fadeInc = 1.0 / fadeSamples;
-	fadeNcc = std::clamp(search.bestNcc, 0.0, 1.0);
+	double rawNcc = std::clamp(search.bestNcc, 0.0, 1.0);
+	fadeNcc = (speed < 1.0) ? (0.35 * rawNcc) : rawNcc;
 }
 
 // Runs the detector on one control sample; true on a pick attack
@@ -630,7 +636,7 @@ size_t PitchShifter<T>::Run(const T* const* input, size_t sourceFrames, T* const
 			// An attack waits for the tap; one a tap has reached is done with. It is registered at its first frame,
 			// and becomes the detector's reference at once (a re-trigger needs a fresh dip), or the detector keeps
 			// firing through the attack and its frame slides later.
-			if (onset && ((now - lastOnset) > refractory))
+			if ((headSpeed >= 0.85) && onset && ((now - lastOnset) > refractory))
 			{
 				pendingOnset = now;
 				pendingChecked = false;
