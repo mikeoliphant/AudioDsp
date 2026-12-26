@@ -6,27 +6,44 @@
 namespace AudioDsp
 {
 
-// A speed change bigger than this drops a pending lag search, as a pitch change does (PitchShifter's
-// SEARCH_KEEP_RATIO): the drift it was planned for has moved too far
-static constexpr double SEARCH_KEEP_SPEED = 0.1;
-
 template <Sample T>
 double TimeStretcher<T>::GetAutoWindowMs(double speed)
 {
 	double octaves = std::min(1.0, std::fabs(std::log2(speed)));
 
-	// Whole ms, so a speed slider moving a little doesn't change the window (and drop a search) every block
 	return std::round(AUTO_WINDOW_MS + (AUTO_WINDOW_OCTAVE_MS - AUTO_WINDOW_MS) * octaves);
 }
 
 template <Sample T>
 void TimeStretcher<T>::Init(double sampleRate)
 {
-	if (autoWindow || (engine.windowMs <= 0))
-		engine.windowMs = GetAutoWindowMs(engine.speed);
+	rbSampleRate = sampleRate;
+	engine.sampleRate = sampleRate;
+	engine.windowMs = autoWindow ? GetAutoWindowMs(engine.speed) : engine.windowMs;
 
-	engine.InitEngine(sampleRate, MAX_WINDOW_MS, SEARCH_LEAD_MS);
+	for (size_t ch = 0; ch < MAX_CHANNELS; ch++)
+	{
+		rbIn[ch].assign(RB_CHUNK, 0.0f);
+		rbOut[ch].assign(RB_CHUNK, 0.0f);
+		rbInPtrs[ch] = rbIn[ch].data();
+		rbOutPtrs[ch] = rbOut[ch].data();
+	}
 
+	const int options =
+		RubberBand::RubberBandStretcher::OptionProcessRealTime |
+		RubberBand::RubberBandStretcher::OptionEngineFaster |
+		RubberBand::RubberBandStretcher::OptionChannelsTogether |
+		RubberBand::RubberBandStretcher::OptionTransientsCrisp;
+
+	rbActiveChannels = MAX_CHANNELS;
+	rb = std::make_unique<RubberBand::RubberBandStretcher>(
+		(size_t)std::llround(sampleRate),
+		rbActiveChannels,
+		options,
+		1.0 / engine.speed,
+		std::pow(2.0, (double)rbSemitones / 12.0));
+
+	rb->setMaxProcessSize(RB_CHUNK);
 	SetPosition(0.0);
 }
 
@@ -38,81 +55,58 @@ void TimeStretcher<T>::SetSpeed(double newSpeed)
 	if (newSpeed == engine.speed)
 		return;
 
-	// Which way the tap drifts against the head: a flip, or a big change, voids a pending search (see
-	// PitchShifter::SetSemitones())
-	auto direction = [this](double s) { return (engine.ratio > s) ? 1 : ((engine.ratio < s) ? -1 : 0); };
-
-	if ((direction(newSpeed) != direction(engine.speed)) || (std::fabs(newSpeed - engine.speed) > SEARCH_KEEP_SPEED))
-		engine.search = typename PitchShifter<T>::Search();
-
 	engine.speed = newSpeed;
 
-	if (engine.sampleRate > 0)
-		engine.UpdateFadeRange();
-
 	if (autoWindow)
-		ApplyWindowMs(GetAutoWindowMs(newSpeed));
+		engine.windowMs = GetAutoWindowMs(newSpeed);
+
+	if (rb)
+		rb->setTimeRatio(1.0 / newSpeed);
 }
 
 template <Sample T>
 void TimeStretcher<T>::SetSemitones(float semitones)
 {
-	engine.SetSemitones(semitones);
+	if (semitones == rbSemitones)
+		return;
+
+	rbSemitones = semitones;
+
+	if (rb)
+		rb->setPitchScale(std::pow(2.0, (double)rbSemitones / 12.0));
 }
 
 template <Sample T>
 void TimeStretcher<T>::SetWindowMs(double newWindowMs)
 {
 	autoWindow = (newWindowMs <= 0);
-
 	ApplyWindowMs(autoWindow ? GetAutoWindowMs(engine.speed) : newWindowMs);
 }
 
 template <Sample T>
 void TimeStretcher<T>::ApplyWindowMs(double newWindowMs)
 {
-	newWindowMs = std::clamp(newWindowMs, MIN_WINDOW_MS, MAX_WINDOW_MS);
-
-	if (newWindowMs == engine.windowMs)
-		return;
-
-	engine.windowMs = newWindowMs;
-
-	// As PitchShifter::SetWindow(): a tap now past the window splices back in, and a pending search is dropped
-	if (engine.sampleRate > 0)
-		engine.ApplyWindow();
-
-	engine.search = typename PitchShifter<T>::Search();
+	engine.windowMs = std::clamp(newWindowMs, MIN_WINDOW_MS, MAX_WINDOW_MS);
 }
 
 template <Sample T>
 void TimeStretcher<T>::SetPosition(double frame)
 {
 	seekFrame = std::max(0.0, frame);
+	heardFrame = seekFrame;
 	seekPending = true;
 }
 
 template <Sample T>
 double TimeStretcher<T>::GetAttackDelay() const
 {
-	// Run()'s landing range, at the current speed and ratio
-	double drift = std::fabs(engine.speed - engine.ratio);
-	double leadDrift = drift * (engine.searchLeadNow + 4);
-	int leadDriftI = (int)std::ceil(leadDrift);
-	int fadeDrift = (int)std::ceil(drift * ((engine.ratio > engine.speed) ? engine.fadeHi : engine.fadeMinLen));
-	int landLo = (engine.ratio > engine.speed) ?
-		std::min(engine.LowGuard(engine.speed) + fadeDrift + leadDriftI + 2, engine.dMax) : engine.dMin;
-
-	return landLo + (engine.onsetSpan * 0.5);
+	return rb ? (double)rb->getPreferredStartPad() * engine.speed : 0.0;
 }
 
 template <Sample T>
 double TimeStretcher<T>::GetPosition() const
 {
-	if (seekPending)
-		return seekFrame;
-
-	return (engine.head - (double)ORIGIN) - GetAttackDelay();
+	return seekPending ? seekFrame : heardFrame;
 }
 
 template <Sample T>
@@ -121,54 +115,137 @@ size_t TimeStretcher<T>::Process(ChannelView<const T> source, ChannelView<T> out
 	size_t numChannels = std::min({ source.GetNumChannels(), output.GetNumChannels(), MAX_CHANNELS });
 	size_t count = output.GetNumFrames();
 
-	for (size_t ch = numChannels; ch < output.GetNumChannels(); ch++)
+	for (size_t ch = 0; ch < output.GetNumChannels(); ch++)
 		std::fill_n(output.GetChannel(ch).data(), count, T(0));
 
-	if ((engine.sampleRate <= 0) || (numChannels == 0) || (count == 0))
-	{
-		for (size_t ch = 0; ch < numChannels; ch++)
-			std::fill_n(output.GetChannel(ch).data(), count, T(0));
-
+	if (!rb || (rbSampleRate <= 0.0) || (numChannels == 0) || (count == 0))
 		return 0;
-	}
-
-	const T* input[MAX_CHANNELS];
-	T* out[MAX_CHANNELS];
-
-	for (size_t ch = 0; ch < numChannels; ch++)
-	{
-		input[ch] = source.GetChannel(ch).data();
-		out[ch] = output.GetChannel(ch).data();
-	}
 
 	size_t sourceFrames = source.GetNumFrames();
 
 	if (seekPending)
 	{
-		// Start over at the frame: the history behind it written (what the lag searches and the detector look back
-		// on), the head the floor delay ahead of it, the tap on it
-		int64_t start = (int64_t)std::floor(seekFrame);
-		int history = engine.dMax + engine.corrLen + engine.fadeMaxLen + 64;
+		rb->reset();
+		rb->setTimeRatio(1.0 / engine.speed);
+		rb->setPitchScale(std::pow(2.0, (double)rbSemitones / 12.0));
 
-		engine.written = ORIGIN + start - history;
-		engine.ResetState();
+		sourceCursor = std::floor(seekFrame);
+		heardFrame = seekFrame;
+		startPadRemaining = (int64_t)rb->getStartDelay();
 
-		engine.origin = ORIGIN;
-		engine.head = (double)ORIGIN + seekFrame + engine.dMin;
+		size_t padLeft = rb->getPreferredStartPad();
 
-		// The detector only looks back over its history cells (50 ms): the frames before them just fill the rings
-		int64_t detectFrom = (int64_t)std::floor(engine.head) - (int64_t)(engine.sampleRate * 0.06);
+		while (padLeft > 0)
+		{
+			size_t n = std::min(padLeft, RB_CHUNK);
 
-		while (engine.written <= (int64_t)std::floor(engine.head))
-			engine.WriteSourceFrame(input, sourceFrames, numChannels, engine.written >= detectFrom);
+			for (size_t ch = 0; ch < rbActiveChannels; ch++)
+				std::fill_n(rbIn[ch].data(), n, 0.0f);
 
-		engine.rA = engine.rB = (double)ORIGIN + seekFrame;
-		engine.lastOnset = engine.written - 1;
+			rb->process(rbInPtrs.data(), n, false);
+			padLeft -= n;
+		}
 
 		seekPending = false;
 	}
 
-	return engine.template Run<true>(input, sourceFrames, out, numChannels, count);
+	int64_t cursorFrame = (int64_t)std::llround(sourceCursor);
+
+	auto feedChunk = [&](size_t frames, bool isFinal)
+	{
+		for (size_t ch = 0; ch < rbActiveChannels; ch++)
+		{
+			size_t srcCh = std::min(ch, numChannels - 1);
+			const T* src = source.GetChannel(srcCh).data();
+
+			for (size_t i = 0; i < frames; i++)
+			{
+				int64_t idx = cursorFrame + (int64_t)i;
+				rbIn[ch][i] = ((idx >= 0) && (idx < (int64_t)sourceFrames)) ? (float)src[idx] : 0.0f;
+			}
+		}
+
+		rb->process(rbInPtrs.data(), frames, isFinal);
+		cursorFrame += (int64_t)frames;
+		sourceCursor = (double)cursorFrame;
+	};
+
+	auto ensureAvailable = [&]() -> int
+	{
+		for (int guard = 0; guard < 32; guard++)
+		{
+			int avail = rb->available();
+
+			if (avail != 0)
+				return avail;
+
+			size_t needed = rb->getSamplesRequired();
+
+			if (needed == 0)
+				needed = 256;
+
+			while (needed > 0)
+			{
+				size_t n = std::min(needed, RB_CHUNK);
+				bool atEnd = (cursorFrame + (int64_t)n) >= (int64_t)sourceFrames;
+				feedChunk(n, atEnd);
+				needed -= n;
+			}
+		}
+
+		return rb->available();
+	};
+
+	while (startPadRemaining > 0)
+	{
+		int avail = ensureAvailable();
+
+		if (avail <= 0)
+			break;
+
+		size_t drop = std::min({ (size_t)avail, (size_t)startPadRemaining, RB_CHUNK });
+		size_t got = rb->retrieve(rbOutPtrs.data(), drop);
+
+		if (got == 0)
+			break;
+
+		startPadRemaining -= (int64_t)got;
+	}
+
+	size_t done = 0;
+	size_t produced = 0;
+
+	while (done < count)
+	{
+		int avail = ensureAvailable();
+
+		if (avail <= 0)
+			break;
+
+		size_t take = std::min({ count - done, (size_t)avail, RB_CHUNK });
+		size_t got = rb->retrieve(rbOutPtrs.data(), take);
+
+		if (got == 0)
+			break;
+
+		for (size_t ch = 0; ch < numChannels; ch++)
+		{
+			T* dst = output.GetChannel(ch).data() + done;
+
+			for (size_t i = 0; i < got; i++)
+				dst[i] = (T)rbOut[ch][i];
+		}
+
+		double nextFrame = heardFrame + (double)got * engine.speed;
+
+		if (heardFrame < (double)sourceFrames)
+			produced = done + got;
+
+		heardFrame = nextFrame;
+		done += got;
+	}
+
+	return produced;
 }
 
 template class TimeStretcher<float>;

@@ -24,6 +24,8 @@ function(audiodsp_add_library name)
 	if(UNIX)
 		target_link_libraries(${name} PUBLIC m)
 	endif()
+	
+	target_link_libraries(${name} PUBLIC rubberband_static)
 
 	# Hidden symbols: a shared library or plugin built with AudioDsp (the C API, Stompbox) doesn't export AudioDsp's code or
 	# pffft's, which would clash with another copy loaded in the same process (plugins in a DAW). Keep it so.

@@ -29,11 +29,6 @@ else()
 	set(AUDIODSP_TOP_LEVEL OFF)
 endif()
 
-option(AUDIODSP_BUILD_CAPI "Build the C API shared libraries" ${AUDIODSP_TOP_LEVEL})
-
-# Built on its own (the C API for C#, the NuGet package): the static MSVC runtime, so the DLLs don't need the Visual C++
-# redistributable (on Linux, CAPI/ links libstdc++ statically). Not when another project includes AudioDsp: its static
-# libraries must match that project's runtime.
 if(AUDIODSP_TOP_LEVEL)
 	set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
@@ -46,11 +41,37 @@ else()
 	set(AUDIODSP_ARCHITECTURE "${CMAKE_SYSTEM_PROCESSOR}")
 endif()
 
-if(AUDIODSP_ARCHITECTURE MATCHES "^(AMD64|amd64|x86_64|x64)$")
+if(AUDIODSP_ARCHITECTURE MATCHES "^(AMD64|amd64|x86_64|x64)$")	
 	set(AUDIODSP_X64 ON)
 else()
 	set(AUDIODSP_X64 OFF)
 endif()
+
+include(FetchContent)
+FetchContent_Declare(
+	rubberband
+	URL https://github.com/breakfastquay/rubberband/archive/v4.0.0/rubberband-4.0.0.tar.gz
+	DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(rubberband)
+
+add_library(rubberband_static STATIC
+	"${rubberband_SOURCE_DIR}/single/RubberBandSingle.cpp"
+)
+target_include_directories(rubberband_static PUBLIC "${rubberband_SOURCE_DIR}")
+target_compile_definitions(rubberband_static
+	PUBLIC RUBBERBAND_STATIC
+	PRIVATE
+		NOMINMAX
+		WIN32_LEAN_AND_MEAN
+		USE_BUILTIN_FFT
+		NO_THREAD_CHECKS
+)
+if(MSVC)
+	target_compile_options(rubberband_static PRIVATE /O2 /wd4244 /wd4267 /wd4996)
+endif()
+
+option(AUDIODSP_BUILD_CAPI "Build the C API shared libraries" ${AUDIODSP_TOP_LEVEL})
 
 set(AUDIODSP_AVX2_OPTIONS $<IF:$<CXX_COMPILER_ID:MSVC>,/arch:AVX2,-march=x86-64-v3>)
 
